@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mesa de ayuda | Librerías Gomas Gómez</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-[#12161c] font-sans text-slate-100">
+    <main class="mx-auto max-w-4xl px-4 py-10">
+        <a href="{{ url_for('login') }}" class="text-sm font-semibold text-blue-300 hover:underline">← Volver al inicio de sesión</a>
+        <h1 class="mb-6 mt-4 text-3xl font-extrabold">Mesa de ayuda</h1>
+
+        <div class="grid items-start gap-5 md:grid-cols-2">
+            <section class="rounded-2xl border border-slate-700 bg-slate-800 p-6">
+                <h2 class="mb-4 text-lg font-bold">Reportar un problema de acceso</h2>
+                <form id="nuevoTicket" method="POST" action="{{ url_for('soporte_tecnico') }}" class="space-y-4">
+                    <label class="block text-sm font-semibold">
+                        Nombre o usuario
+                        <input name="usuario" required maxlength="80" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-2">
+                    </label>
+                    <label class="block text-sm font-semibold">
+                        ¿Qué problema tienes?
+                        <textarea name="motivo" rows="5" required maxlength="1000" aria-describedby="ayudaMotivo"
+                                  class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-2"></textarea>
+                    </label>
+                    <p id="ayudaMotivo" class="text-xs text-slate-300">Evita incluir contraseñas en la descripción.</p>
+                    <button class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold hover:bg-blue-500 disabled:opacity-50">Enviar ticket</button>
+                    <p id="resultadoTicket" role="status" class="break-words text-sm text-blue-200"></p>
+                </form>
+            </section>
+
+            <section class="rounded-2xl border border-slate-700 bg-slate-800 p-6">
+                <h2 class="mb-4 text-lg font-bold">Consultar un ticket</h2>
+                <form id="consultarTicket" method="POST" action="{{ url_for('estado_ticket_soporte') }}" class="space-y-4">
+                    <label class="block text-sm font-semibold">
+                        Código de seguimiento
+                        <input name="seguimiento" required maxlength="24" minlength="24" pattern="[0-9a-fA-F]{24}"
+                               autocomplete="off" spellcheck="false" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 p-2 font-mono">
+                    </label>
+                    <button class="rounded-lg border border-slate-500 px-4 py-2 text-sm font-bold hover:bg-slate-700 disabled:opacity-50">Consultar estado</button>
+                    <p id="resultadoConsulta" role="status" class="text-sm text-blue-200"></p>
+                </form>
+            </section>
+        </div>
+    </main>
+    <script>
+        const nuevoTicket = document.getElementById('nuevoTicket');
+        const consulta = document.getElementById('consultarTicket');
+        const estados = {ABIERTO: 'Abierto', EN_ATENCION: 'En atención', RESUELTO: 'Resuelto'};
+
+        function configurarFormulario(formulario, resultado, mostrarRespuesta) {
+            const boton = formulario.querySelector('button');
+            formulario.addEventListener('submit', async event => {
+                event.preventDefault();
+                boton.disabled = true;
+                resultado.textContent = 'Procesando…';
+                try {
+                    const respuesta = await fetch(formulario.action, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(Object.fromEntries(new FormData(formulario)))
+                    });
+                    const datos = await respuesta.json();
+                    resultado.textContent = respuesta.ok ? mostrarRespuesta(datos) : datos.message;
+                } catch {
+                    resultado.textContent = 'No se pudo completar la operación. Inténtalo de nuevo.';
+                } finally {
+                    boton.disabled = false;
+                }
+            });
+        }
+
+        configurarFormulario(nuevoTicket, document.getElementById('resultadoTicket'), datos => {
+            nuevoTicket.reset();
+            consulta.elements.seguimiento.value = datos.seguimiento;
+            return `Ticket #${datos.id} abierto. Guarda tu código de seguimiento: ${datos.seguimiento}.`;
+        });
+        configurarFormulario(consulta, document.getElementById('resultadoConsulta'), datos =>
+            `Ticket #${datos.id} · ${estados[datos.estado]} · Último movimiento ${datos.actualizado || datos.fecha}`
+        );
+    </script>
+</body>
+</html>

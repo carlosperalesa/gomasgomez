@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Librerías Gomas Gómez - Catálogo & Caja</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee-slow {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 90s linear -45s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-10">
+
+    {% if not embed %}
+    <div class="sticky top-0 z-50 shadow-2xl">
+        <header class="bg-slate-800 border-b border-slate-700 p-4">
+            <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-blue-600 p-2 rounded-lg text-white"><i class="fa-solid fa-book"></i></div>
+                    <div>
+                        <h1 class="font-bold text-lg text-white">LIBRERÍAS GOMAS GÓMEZ <span class="text-xs text-blue-300 font-normal">- Sistema Distribuido v8.5</span></h1>
+                        <div class="flex flex-wrap gap-2 mt-1 text-xs">
+                            <button onclick="alternarSplitScreen('/cajero')" class="bg-blue-600 text-white px-3 py-1 rounded-md font-bold">[ Catálogo & Caja ]</button>
+                            <button onclick="alternarSplitScreen('/bodeguero')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Bodega & Traspasos 👁️ ]</button>
+                            
+                            {% if rol in ['Admin', 'Gerente'] %}
+                            <button onclick="alternarSplitScreen('/admin')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Administración & Alertas 👁️ ]</button>
+                            {% else %}
+                            <span class="bg-slate-700/40 text-slate-500 px-3 py-1 rounded-md cursor-not-allowed">[ Administración & Alertas 🔒 ]</span>
+                            {% endif %}
+
+                            {% if rol == 'Gerente' %}
+                            <button onclick="alternarSplitScreen('/gerente')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Gerencia & Auditoría ]</button>
+                            {% else %}
+                            <span class="bg-slate-700/40 text-slate-500 px-3 py-1 rounded-md cursor-not-allowed">[ Gerencia & Auditoría 🔒 ]</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-3">
+                    <span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-1.5 rounded-lg text-xs font-bold">
+                        Sucursal Activa: {{ sucursal }} 👤 ({{ rol }})
+                    </span>
+                    <a href="/logout" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Salir</a>
+                </div>
+            </div>
+        </header>
+
+        <div id="contenedorObserver" onclick="alternarVistaAlertas()" title="Haz clic para ver listado estático o volver a banda dinámica"
+             class="hidden bg-rose-600 hover:bg-rose-700 cursor-pointer text-white py-2 px-4 border-b border-rose-400 transition">
+            <div id="vistaMarquee" class="flex items-center space-x-3 overflow-hidden">
+                <span class="bg-white text-rose-600 font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    🚨 OBSERVER + STRATEGY (Clic para expandir)
+                </span>
+                <div class="overflow-hidden w-full">
+                    <p id="textoMarquee" class="text-xs font-bold animate-marquee-slow"></p>
+                </div>
+            </div>
+            <div id="vistaEstatica" class="hidden max-w-7xl mx-auto py-2 space-y-1.5">
+                <div class="flex justify-between items-center border-b border-rose-400/50 pb-1 mb-2">
+                    <span class="font-extrabold text-xs uppercase tracking-wider">📋 LISTADO COMPLETO DE ALERTAS CRÍTICAS (PATRÓN OBSERVER)</span>
+                    <span class="text-[11px] bg-rose-900 px-2 py-0.5 rounded">Volver a banda dinámica ▲</span>
+                </div>
+                <ul id="listaAlertasEstatica" class="text-xs space-y-1 list-disc list-inside font-semibold"></ul>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if readonly and not embed %}
+    <div class="bg-amber-600/90 text-white text-xs font-bold py-2 px-4 text-center shadow-md">
+        👁️ MODO VISUALIZADOR (SOLO LECTURA) — Estás inspeccionando la vista de Caja como {{ rol }}.
+    </div>
+    {% endif %}
+
+    <div id="wrapperPrincipal" class="w-full transition-all duration-300">
+        <div id="gridPantallas" class="grid grid-cols-1 w-full">
+            
+            <div id="panelLocal" class="w-full">
+                <main class="max-w-7xl mx-auto p-6 space-y-6">
+                    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5 shadow-xl">
+                        <div class="flex flex-wrap justify-between items-center gap-4 mb-4">
+                            <h2 class="text-base font-bold text-blue-300 bg-blue-950/60 border border-blue-500/40 px-3 py-1.5 rounded-lg">
+                                CONSULTA DE INVENTARIO MULTI-SUCURSAL (RF-01)
+                            </h2>
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <label class="text-slate-300 font-semibold">Buscar SKU:</label>
+                                <input id="buscadorInput" onkeyup="filtrarTabla()" type="text" placeholder="Ej: CUA-100" class="bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-white">
+                                <input id="inputSkuAntiguo" type="text" placeholder="POS-CUA-OLD" class="bg-slate-900 border border-amber-500/50 rounded-lg px-2 py-1.5 text-white uppercase w-28">
+                                <button onclick="homologarSku()" class="bg-amber-600 hover:bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded-lg">Homologar (RF-09)</button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto rounded-xl border border-slate-700">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-900 text-slate-200 uppercase">
+                                    <tr>
+                                        <th class="p-3">SKU</th>
+                                        <th class="p-3">PRODUCTO / TÍTULO</th>
+                                        <th class="p-3">PROVEEDOR</th>
+                                        <th class="p-3">PRECIO VENTA</th>
+                                        <th class="p-3 text-center bg-amber-500/20 text-amber-300">MAIPÚ</th>
+                                        <th class="p-3 text-center bg-sky-500/20 text-sky-300">PTE. ALTO</th>
+                                        <th class="p-3 text-center bg-sky-500/20 text-sky-300">LA FLORIDA</th>
+                                        <th class="p-3 text-center bg-amber-500/20 text-amber-300">TOTAL</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaStock" class="divide-y divide-slate-700"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-5">
+                            <div class="bg-slate-900/80 p-3.5 rounded-xl border border-blue-500/40 space-y-2">
+                                <h4 class="font-bold text-xs text-blue-300">Registrar Venta Local (RF-04)</h4>
+                                <div class="flex gap-2">
+                                    <input id="ventaRapidaSku" type="text" placeholder="SKU" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs uppercase w-1/2 disabled:opacity-50">
+                                    <input id="ventaRapidaCant" type="number" min="1" value="1" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs w-16 text-center disabled:opacity-50">
+                                </div>
+                                <button onclick="venderRapido()" {% if readonly %}disabled{% endif %} class="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-bold py-2 rounded-lg text-xs shadow-md">
+                                    [ Vender en {{ sucursal }} ]
+                                </button>
+                            </div>
+
+                            <div class="bg-slate-900/80 p-3.5 rounded-xl border border-sky-500/40 space-y-2">
+                                <h4 class="font-bold text-xs text-sky-300">Generar Reserva 24h (RF-02)</h4>
+                                <div class="flex gap-2">
+                                    <input id="reservaRapidaSku" type="text" placeholder="SKU" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs uppercase w-20 disabled:opacity-50">
+                                    <input id="reservaRapidaCant" type="number" min="1" value="1" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs w-14 text-center disabled:opacity-50">
+                                    <input id="reservaRapidaCli" type="text" placeholder="Cliente" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs flex-1 disabled:opacity-50">
+                                </div>
+                                <button onclick="reservarRapido()" {% if readonly %}disabled{% endif %} class="w-full bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white font-bold py-2 rounded-lg text-xs shadow-md">
+                                    [ Registrar Reserva ]
+                                </button>
+                            </div>
+
+                            <div class="bg-slate-900/80 p-3.5 rounded-xl border border-emerald-500/40 space-y-2">
+                                <h4 class="font-bold text-xs text-emerald-300">Procesar Devolución (RF-06)</h4>
+                                <div class="flex gap-2">
+                                    <input id="devolucionSku" type="text" placeholder="SKU" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs uppercase w-1/2 disabled:opacity-50">
+                                    <input id="devolucionCant" type="number" min="1" value="1" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs w-16 text-center disabled:opacity-50">
+                                </div>
+                                <button onclick="procesarDevolucion()" {% if readonly %}disabled{% endif %} class="w-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white font-bold py-2 rounded-lg text-xs shadow-md">
+                                    [ Devolución a Inventario ]
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mt-6 pt-5 border-t border-slate-700">
+                            <div class="flex justify-between items-center mb-3">
+                                <h3 class="font-bold text-sm text-amber-300">📌 Reservas Activas (24h - RF-02 / RF-03) — Restricción por Sucursal</h3>
+                                <button onclick="expirarReservasAutomatico()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs px-3 py-1 rounded-lg">Comprobar Expiración Vencidas</button>
+                            </div>
+                            <div class="overflow-x-auto rounded-xl border border-slate-700">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-900 text-slate-300 uppercase">
+                                        <tr>
+                                            <th class="p-2.5">ID</th>
+                                            <th class="p-2.5">SKU</th>
+                                            <th class="p-2.5">Sucursal</th>
+                                            <th class="p-2.5">Cliente</th>
+                                            <th class="p-2.5">Cantidad</th>
+                                            <th class="p-2.5">Vencimiento</th>
+                                            <th class="p-2.5 text-center">Acción (Bloqueada si es ajena)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaReservas" class="divide-y divide-slate-700"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                </main>
+            </div>
+
+            <div id="panelSplit" class="hidden border-l-2 border-blue-500 bg-slate-950/90 relative">
+                <div class="bg-blue-900 text-white text-xs px-4 py-2 flex justify-between items-center font-bold">
+                    <span>📌 MODO PANTALLA DIVIDIDA (VISUALIZADOR)</span>
+                    <button onclick="cerrarSplitScreen()" class="bg-rose-700 hover:bg-rose-600 px-2 py-0.5 rounded text-[10px]">Cerrar [X]</button>
+                </div>
+                <iframe id="iframeSplit" src="" class="w-full h-[800px] border-none"></iframe>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const ES_SOLO_LECTURA = {{ 'true' if readonly else 'false' }};
+        const RUTA_ACTUAL = window.location.pathname;
+        const SUCURSAL_ACTUAL = "{{ sucursal }}";
+        let productosGlobal = [];
+        let alertasExpandidas = false;
+
+        function alternarSplitScreen(urlDestino) {
+            if(urlDestino === RUTA_ACTUAL) {
+                cerrarSplitScreen();
+                return;
+            }
+            const grid = document.getElementById('gridPantallas');
+            const panelSplit = document.getElementById('panelSplit');
+            const iframe = document.getElementById('iframeSplit');
+            if(!panelSplit.classList.contains('hidden') && iframe.src.includes(urlDestino)) {
+                cerrarSplitScreen();
+                return;
+            }
+            grid.className = "grid grid-cols-1 lg:grid-cols-2 w-full gap-2";
+            iframe.src = urlDestino + "?embed=true";
+            panelSplit.classList.remove('hidden');
+        }
+
+        function cerrarSplitScreen() {
+            document.getElementById('panelSplit').classList.add('hidden');
+            document.getElementById('gridPantallas').className = "grid grid-cols-1 w-full";
+            document.getElementById('iframeSplit').src = "";
+        }
+
+        function alternarVistaAlertas() {
+            alertasExpandidas = !alertasExpandidas;
+            document.getElementById('vistaMarquee').classList.toggle('hidden', alertasExpandidas);
+            document.getElementById('vistaEstatica').classList.toggle('hidden', !alertasExpandidas);
+        }
+
+        async function cargarStock() {
+            const res = await fetch('/api/stock-consolidado');
+            const data = await res.json();
+            productosGlobal = data.productos;
+            renderizarTabla(productosGlobal);
+
+            const contObserver = document.getElementById('contenedorObserver');
+            const txtMarquee = document.getElementById('textoMarquee');
+            const listaEst = document.getElementById('listaAlertasEstatica');
+
+            if(data.alerta_activa) {
+                txtMarquee.innerText = data.detalles_alerta;
+                listaEst.innerHTML = data.detalles_alerta.split(' || ').map(a => `<li>${a}</li>`).join('');
+                contObserver.classList.remove('hidden'); // Aparece de inmediato sin retardo
+            } else {
+                contObserver.classList.add('hidden');
+            }
+        }
+
+        async function cargarReservas() {
+            const res = await fetch('/api/reservas');
+            const data = await res.json();
+            const tbody = document.getElementById('tablaReservas');
+            tbody.innerHTML = '';
+            if(data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-3 text-center text-slate-400">No hay reservas activas en este momento.</td></tr>`;
+                return;
+            }
+            data.forEach(r => {
+                const esDeMiSucursal = (r.sucursal === SUCURSAL_ACTUAL);
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-700/40">
+                        <td class="p-2.5 font-bold text-amber-300">#${r.id}</td>
+                        <td class="p-2.5 font-mono">${r.sku}</td>
+                        <td class="p-2.5">${r.sucursal}</td>
+                        <td class="p-2.5">${r.cliente}</td>
+                        <td class="p-2.5">${r.cantidad}</td>
+                        <td class="p-2.5 text-slate-400">${r.fecha_expiracion}</td>
+                        <td class="p-2.5 text-center">
+                            ${esDeMiSucursal ? 
+                                `<button onclick="cancelarReserva(${r.id})" ${ES_SOLO_LECTURA ? 'disabled' : ''} class="bg-rose-600 hover:bg-rose-500 disabled:bg-slate-700 text-white text-[11px] font-bold px-2.5 py-1 rounded">Cancelar</button>` : 
+                                `<span class="bg-slate-800 text-slate-500 text-[10px] px-2 py-1 rounded border border-slate-700 cursor-not-allowed" title="Pertenece a ${r.sucursal}">🔒 Bloqueado (Ajena)</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderizarTabla(lista) {
+            const tbody = document.getElementById('tablaStock');
+            tbody.innerHTML = '';
+            lista.forEach(p => {
+                const prov = p.proveedores_sucursal[SUCURSAL_ACTUAL] || p.proveedor;
+                const prec = p.precios_sucursal[SUCURSAL_ACTUAL] || p.precio;
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-700/40">
+                        <td class="p-3 font-mono font-bold text-blue-300">${p.sku}</td>
+                        <td class="p-3 font-semibold">${p.nombre}</td>
+                        <td class="p-3 text-slate-300">${prov}</td>
+                        <td class="p-3 text-emerald-400 font-bold">$${prec.toLocaleString()}</td>
+                        <td class="p-3 text-center font-bold bg-amber-500/10">${p.stocks['Maipú'] || 0}</td>
+                        <td class="p-3 text-center font-bold bg-sky-500/10">${p.stocks['Puente Alto'] || 0}</td>
+                        <td class="p-3 text-center font-bold bg-sky-500/10">${p.stocks['La Florida'] || 0}</td>
+                        <td class="p-3 text-center font-bold bg-amber-500/10 text-amber-300">${p.stock_total}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function filtrarTabla() {
+            const q = document.getElementById('buscadorInput').value.toLowerCase();
+            renderizarTabla(productosGlobal.filter(p => p.sku.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q)));
+        }
+
+        async function venderRapido() {
+            if(ES_SOLO_LECTURA) return;
+            const sku = document.getElementById('ventaRapidaSku').value.trim().toUpperCase();
+            const cantidad = parseInt(document.getElementById('ventaRapidaCant').value || 1);
+            if(!sku) return;
+            const res = await fetch('/api/vender', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku, sucursal: SUCURSAL_ACTUAL, cantidad})
+            });
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) { cargarStock(); cargarReservas(); }
+        }
+
+        async function reservarRapido() {
+            if(ES_SOLO_LECTURA) return;
+            const sku = document.getElementById('reservaRapidaSku').value.trim().toUpperCase();
+            const cantidad = parseInt(document.getElementById('reservaRapidaCant').value || 1);
+            const cliente = document.getElementById('reservaRapidaCli').value.trim();
+            if(!sku || !cliente) return;
+            const res = await fetch('/api/reservas', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku, sucursal: SUCURSAL_ACTUAL, cliente, cantidad})
+            });
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) { cargarStock(); cargarReservas(); }
+        }
+
+        async function cancelarReserva(id) {
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch(`/api/reservas/cancelar/${id}`, {method: 'POST'});
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) { cargarStock(); cargarReservas(); }
+        }
+
+        async function expirarReservasAutomatico() {
+            const res = await fetch('/api/reservas/expirar', {method: 'POST'});
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) { cargarStock(); cargarReservas(); }
+        }
+
+        async function procesarDevolucion() {
+            if(ES_SOLO_LECTURA) return;
+            const sku = document.getElementById('devolucionSku').value.trim().toUpperCase();
+            const cantidad = parseInt(document.getElementById('devolucionCant').value || 1);
+            if(!sku) return;
+            const res = await fetch('/api/devolucion', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku, sucursal: SUCURSAL_ACTUAL, cantidad})
+            });
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) cargarStock();
+        }
+
+        async function homologarSku() {
+            const sku = document.getElementById('inputSkuAntiguo').value.trim();
+            if(!sku) return;
+            const res = await fetch(`/api/pos-antiguo/homologar/${sku}`);
+            const data = await res.json();
+            alert(data.success ? `Homologado: ${data.sku_antiguo} ➔ ${data.sku_homologado}` : data.mensaje);
+        }
+
+        cargarStock();
+        cargarReservas();
+    </script>
+</body>
+</html>

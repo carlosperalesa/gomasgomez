@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Librerías Gomas Gómez - Bodega & Traspasos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee-slow {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 90s linear -45s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen pb-10">
+
+    {% if not embed %}
+    <div class="sticky top-0 z-50 shadow-2xl">
+        <header class="bg-slate-800 border-b border-slate-700 p-4">
+            <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-emerald-600 p-2 rounded-lg text-white"><i class="fa-solid fa-boxes-stacked"></i></div>
+                    <div>
+                        <h1 class="font-bold text-lg text-white">LIBRERÍAS GOMAS GÓMEZ <span class="text-xs text-emerald-300 font-normal">- Sistema Distribuido v8.5</span></h1>
+                        <div class="flex flex-wrap gap-2 mt-1 text-xs">
+                            <button onclick="alternarSplitScreen('/cajero')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Catálogo & Caja 👁️ ]</button>
+                            <button onclick="alternarSplitScreen('/bodeguero')" class="bg-emerald-600 text-white px-3 py-1 rounded-md font-bold">[ Bodega & Traspasos ]</button>
+                            
+                            {% if rol in ['Admin', 'Gerente'] %}
+                            <button onclick="alternarSplitScreen('/admin')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Administración & Alertas 👁️ ]</button>
+                            {% else %}
+                            <span class="bg-slate-700/40 text-slate-500 px-3 py-1 rounded-md cursor-not-allowed">[ Administración & Alertas 🔒 ]</span>
+                            {% endif %}
+
+                            {% if rol == 'Gerente' %}
+                            <button onclick="alternarSplitScreen('/gerente')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Gerencia & Auditoría ]</button>
+                            {% else %}
+                            <span class="bg-slate-700/40 text-slate-500 px-3 py-1 rounded-md cursor-not-allowed">[ Gerencia & Auditoría 🔒 ]</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-3">
+                    <span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-1.5 rounded-lg text-xs font-bold">
+                        Sucursal Activa: {{ sucursal }} 👤 ({{ rol }})
+                    </span>
+                    <a href="/logout" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Salir</a>
+                </div>
+            </div>
+        </header>
+
+        <div id="contenedorObserver" onclick="alternarVistaAlertas()" title="Haz clic para ver listado estático o volver a banda dinámica"
+             class="hidden bg-rose-600 hover:bg-rose-700 cursor-pointer text-white py-2 px-4 border-b border-rose-400 transition">
+            <div id="vistaMarquee" class="flex items-center space-x-3 overflow-hidden">
+                <span class="bg-white text-rose-600 font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    🚨 OBSERVER + STRATEGY (Clic para expandir)
+                </span>
+                <div class="overflow-hidden w-full">
+                    <p id="textoMarquee" class="text-xs font-bold animate-marquee-slow"></p>
+                </div>
+            </div>
+            <div id="vistaEstatica" class="hidden max-w-7xl mx-auto py-2 space-y-1.5">
+                <div class="flex justify-between items-center border-b border-rose-400/50 pb-1 mb-2">
+                    <span class="font-extrabold text-xs uppercase tracking-wider">📋 LISTADO COMPLETO DE ALERTAS CRÍTICAS</span>
+                    <span class="text-[11px] bg-rose-900 px-2 py-0.5 rounded">Volver a banda dinámica ▲</span>
+                </div>
+                <ul id="listaAlertasEstatica" class="text-xs space-y-1 list-disc list-inside font-semibold"></ul>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if readonly and not embed %}
+    <div class="bg-amber-600/90 text-white text-xs font-bold py-2 px-4 text-center shadow-md">
+        👁️ MODO VISUALIZADOR (SOLO LECTURA) — Estás inspeccionando Bodega como {{ rol }}.
+    </div>
+    {% endif %}
+
+    <div id="wrapperPrincipal" class="w-full transition-all duration-300">
+        <div id="gridPantallas" class="grid grid-cols-1 w-full">
+            <div id="panelLocal" class="w-full">
+                <main class="max-w-7xl mx-auto p-6 space-y-6">
+                    <h2 class="text-center text-lg font-extrabold tracking-wide text-slate-200 uppercase">GESTIÓN LOGÍSTICA DE BODEGA ({{ sucursal }})</h2>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <section class="bg-slate-800 rounded-2xl border-2 border-amber-500/50 p-5 shadow-xl">
+                            <h3 class="font-bold text-sm text-amber-300 bg-amber-950/60 px-3 py-1.5 rounded-lg mb-4">REGISTRAR MERMA (RF-05)</h3>
+                            <form onsubmit="registrarMerma(event)" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-3 gap-2">
+                                    <input id="mermaSku" type="text" placeholder="SKU" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 uppercase disabled:opacity-50">
+                                    <input type="text" value="{{ sucursal }}" disabled class="bg-slate-900/50 border border-slate-600 rounded-lg p-2 text-slate-400">
+                                    <input id="mermaCant" type="number" min="1" value="1" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                                </div>
+                                <textarea id="mermaMotivo" rows="2" required {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2">Empaque roto por humedad</textarea>
+                                <button type="submit" {% if readonly %}disabled{% endif %} class="w-full bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white font-bold py-2.5 rounded-xl">Guardar Merma</button>
+                            </form>
+                        </section>
+
+                        <section class="bg-slate-800 rounded-2xl border-2 border-emerald-500/50 p-5 shadow-xl">
+                            <h3 class="font-bold text-sm text-emerald-300 bg-emerald-950/60 px-3 py-1.5 rounded-lg mb-4">TRASPASO FIFO (RF-12)</h3>
+                            <form onsubmit="ejecutarTraspaso(event)" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <input id="traspasoSku" type="text" placeholder="SKU" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 uppercase disabled:opacity-50">
+                                    <input id="traspasoCant" type="number" min="1" value="5" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <input type="text" value="{{ sucursal }}" disabled class="bg-slate-900/50 border border-slate-600 rounded-lg p-2 text-slate-400">
+                                    <select id="traspasoDestino" {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                                        {% if sucursal != 'Maipú' %}<option value="Maipú">Maipú</option>{% endif %}
+                                        {% if sucursal != 'Puente Alto' %}<option value="Puente Alto">Puente Alto</option>{% endif %}
+                                        {% if sucursal != 'La Florida' %}<option value="La Florida">La Florida</option>{% endif %}
+                                    </select>
+                                </div>
+                                <button type="submit" {% if readonly %}disabled{% endif %} class="w-full bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white font-bold py-2.5 rounded-xl">Ejecutar Traspaso</button>
+                            </form>
+                        </section>
+                    </div>
+
+                    <!-- SECCIÓN PLEGABLE PARA ALERTAS -->
+                    <section class="bg-slate-800 rounded-2xl border border-slate-600 p-5 shadow-xl">
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                            <h3 class="font-bold text-sm text-slate-200">
+                                SUGERENCIAS DE ABASTECIMIENTO (RF-07 / PATRÓN STRATEGY)
+                            </h3>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button id="plegarSugerencias" type="button" aria-expanded="true" aria-controls="cuerpoAlertas" class="rounded-lg px-2 py-1 text-xs text-blue-300 hover:underline">
+                                    <i id="iconoFlechaAlertas" aria-hidden="true" class="fa-solid fa-chevron-down mr-1 transition-transform"></i>
+                                    Plegar / Desplegar
+                                </button>
+                                <button id="abrirSugerencias" type="button" aria-haspopup="dialog" class="rounded-lg border border-blue-500 px-3 py-1 text-xs font-bold text-blue-200 hover:bg-blue-950">
+                                    Abrir listado completo
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div id="cuerpoAlertas" class="space-y-2 mb-4 text-xs transition-all">
+                            <p id="estadoSugerencias" role="status" class="text-slate-300"></p>
+                            <ul id="contenedorAlertas" class="space-y-2"></ul>
+                        </div>
+                        <dialog id="dialogoSugerencias" aria-labelledby="tituloListadoSugerencias" class="w-11/12 max-w-3xl rounded-2xl border border-slate-600 bg-slate-800 p-5 text-slate-100 backdrop:bg-black/70">
+                            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                                <h3 id="tituloListadoSugerencias" class="text-lg font-bold">Sugerencias de abastecimiento</h3>
+                                <form method="dialog">
+                                    <button autofocus class="rounded-lg bg-slate-700 px-3 py-2 text-sm font-bold hover:bg-slate-600">Cerrar</button>
+                                </form>
+                            </div>
+                            <p id="estadoListadoSugerencias" role="status" class="text-sm text-slate-300"></p>
+                            <ul id="listaSugerenciasCompleta" class="max-h-[65vh] space-y-2 overflow-y-auto text-sm"></ul>
+                        </dialog>
+                        
+                        <h4 class="font-bold text-xs text-amber-300 mt-4 mb-2">Crear Orden de Compra (Borrador con autocompletado y validación ≤ 60% Venta - RF-10)</h4>
+                        <form onsubmit="crearOrdenBorrador(event)" class="grid grid-cols-1 md:grid-cols-6 gap-2 text-xs pt-2 border-t border-slate-700">
+                            <input type="text" value="{{ sucursal }}" disabled class="bg-slate-900/50 border border-slate-600 rounded-lg p-2 text-slate-400">
+                            <input id="ordenProv" type="text" placeholder="Proveedor" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                            <input id="ordenSku" onblur="verificarAutocompletarSku()" type="text" placeholder="SKU (Ej: CUA-100)" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 uppercase disabled:opacity-50">
+                            <input id="ordenNombre" type="text" placeholder="Nombre (Autocompleta o Nuevo)" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                            <input id="ordenCant" type="number" min="1" value="50" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                            <input id="ordenPrecio" type="number" min="1" placeholder="Costo Unitario ($)" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                            <button type="submit" {% if readonly %}disabled{% endif %} class="md:col-span-6 bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white font-bold py-2.5 rounded-xl">Enviar a Borrador (RF-10)</button>
+                        </form>
+                    </section>
+
+                    <!-- SECCIÓN DE PEDIDOS EN TRÁNSITO / RECEPCIÓN FÍSICA -->
+                    <section class="bg-slate-800 rounded-2xl border border-sky-500/40 p-5 shadow-xl">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-bold text-sm text-sky-300">📦 Órdenes de Compra en Tránsito y Recepción Física</h3>
+                            <button onclick="cargarOrdenesEnTransito()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs px-3 py-1 rounded-lg">Actualizar Tránsito</button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-700">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-900 text-slate-300 uppercase">
+                                    <tr>
+                                        <th class="p-2.5">ID Orden</th>
+                                        <th class="p-2.5">Proveedor</th>
+                                        <th class="p-2.5">SKU / Producto</th>
+                                        <th class="p-2.5">Cantidad Pendiente</th>
+                                        <th class="p-2.5">Estado</th>
+                                        <th class="p-2.5 text-center">Acción en Bodega</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablaOrdenesTransito" class="divide-y divide-slate-700"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </main>
+            </div>
+
+            <div id="panelSplit" class="hidden border-l-2 border-emerald-500 bg-slate-950/90 relative">
+                <div class="bg-emerald-900 text-white text-xs px-4 py-2 flex justify-between items-center font-bold">
+                    <span>📌 MODO PANTALLA DIVIDIDA (VISUALIZADOR)</span>
+                    <button onclick="cerrarSplitScreen()" class="bg-rose-700 hover:bg-rose-600 px-2 py-0.5 rounded text-[10px]">Cerrar [X]</button>
+                </div>
+                <iframe id="iframeSplit" src="" class="w-full h-[800px] border-none"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ES_SOLO_LECTURA = {{ 'true' if readonly else 'false' }};
+        const RUTA_ACTUAL = window.location.pathname;
+        const SUCURSAL_ACTUAL = "{{ sucursal }}";
+        let alertasExpandidas = false;
+        let consultaSugerencias = 0;
+        const plegar = document.getElementById('plegarSugerencias');
+        plegar.addEventListener('click', () => {
+            const plegado = plegar.getAttribute('aria-expanded') === 'true';
+            plegar.setAttribute('aria-expanded', String(!plegado));
+            document.getElementById('cuerpoAlertas').hidden = plegado;
+            document.getElementById('iconoFlechaAlertas').classList.toggle('-rotate-90', plegado);
+        });
+        document.getElementById('abrirSugerencias').addEventListener('click', () => {
+            document.getElementById('dialogoSugerencias').showModal();
+        });
+
+        function alternarSplitScreen(urlDestino) {
+            if(urlDestino === RUTA_ACTUAL) {
+                cerrarSplitScreen();
+                return;
+            }
+            const grid = document.getElementById('gridPantallas');
+            const panelSplit = document.getElementById('panelSplit');
+            const iframe = document.getElementById('iframeSplit');
+            if(!panelSplit.classList.contains('hidden') && iframe.src.includes(urlDestino)) {
+                cerrarSplitScreen();
+                return;
+            }
+            grid.className = "grid grid-cols-1 lg:grid-cols-2 w-full gap-2";
+            iframe.src = urlDestino + "?embed=true";
+            panelSplit.classList.remove('hidden');
+        }
+
+        function cerrarSplitScreen() {
+            document.getElementById('panelSplit').classList.add('hidden');
+            document.getElementById('gridPantallas').className = "grid grid-cols-1 w-full";
+            document.getElementById('iframeSplit').src = "";
+        }
+
+        function alternarVistaAlertas() {
+            alertasExpandidas = !alertasExpandidas;
+            document.getElementById('vistaMarquee').classList.toggle('hidden', alertasExpandidas);
+            document.getElementById('vistaEstatica').classList.toggle('hidden', !alertasExpandidas);
+        }
+
+        async function verificarAutocompletarSku() {
+            const skuInput = document.getElementById('ordenSku').value.trim().toUpperCase();
+            const nombreInput = document.getElementById('ordenNombre');
+            if(!skuInput) return;
+
+            const res = await fetch(`/api/buscar-sku/${skuInput}`);
+            const data = await res.json();
+            if(data.encontrado) {
+                nombreInput.value = data.nombre;
+                nombreInput.readOnly = true;
+                nombreInput.classList.add('bg-slate-900/50', 'text-amber-300');
+            } else {
+                nombreInput.value = '';
+                nombreInput.readOnly = false;
+                nombreInput.classList.remove('bg-slate-900/50', 'text-amber-300');
+                nombreInput.placeholder = 'SKU Nuevo: Ingrese nuevo nombre';
+            }
+        }
+
+        async function cargarAlertasStrategy() {
+            const consulta = ++consultaSugerencias;
+            mostrarSugerencias([], 'Cargando sugerencias…');
+            try {
+                const respuesta = await fetch('/api/stock-consolidado');
+                if (!respuesta.ok) throw new Error('No se pudo consultar el stock.');
+                const datos = await respuesta.json();
+                if (consulta !== consultaSugerencias) return;
+                mostrarSugerencias(datos.alertas, datos.alertas.length ? '' : 'Inventario general sobre el umbral crítico en todas las sucursales.');
+                document.getElementById('textoMarquee').textContent = datos.detalles_alerta;
+                document.getElementById('listaAlertasEstatica').replaceChildren(...crearFilasSugerencias(datos.alertas));
+                document.getElementById('contenedorObserver').classList.toggle('hidden', !datos.alerta_activa);
+            } catch {
+                if (consulta !== consultaSugerencias) return;
+                mostrarSugerencias([], 'No se pudieron cargar las sugerencias. Recarga la página para reintentar.');
+                document.getElementById('contenedorObserver').classList.add('hidden');
+            }
+        }
+
+        function crearFilasSugerencias(alertas, estilo = '') {
+            return alertas.map(alerta => {
+                const fila = document.createElement('li');
+                fila.className = estilo;
+                fila.textContent = alerta;
+                return fila;
+            });
+        }
+
+        function mostrarSugerencias(alertas, mensaje) {
+            const estilo = 'rounded-xl border border-amber-400 bg-amber-500/25 p-3 font-semibold text-amber-200';
+            for (const [lista, estado] of [
+                ['contenedorAlertas', 'estadoSugerencias'],
+                ['listaSugerenciasCompleta', 'estadoListadoSugerencias']
+            ]) {
+                document.getElementById(lista).replaceChildren(...crearFilasSugerencias(alertas, estilo));
+                document.getElementById(estado).textContent = mensaje;
+            }
+        }
+
+        async function cargarOrdenesEnTransito() {
+            const res = await fetch('/api/ordenes');
+            const data = await res.json();
+            const tbody = document.getElementById('tablaOrdenesTransito');
+            tbody.innerHTML = '';
+            
+            const ordenesSucursal = data.filter(o => o.sucursal === SUCURSAL_ACTUAL);
+            if(ordenesSucursal.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-3 text-center text-slate-400">No hay órdenes registradas para ${SUCURSAL_ACTUAL}.</td></tr>`;
+                return;
+            }
+
+            ordenesSucursal.forEach(o => {
+                const enTransito = o.estado === 'APROBADA - EN TRÁNSITO';
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-700/40">
+                        <td class="p-2.5 font-bold text-amber-300">#${o.id}</td>
+                        <td class="p-2.5">${o.proveedor}</td>
+                        <td class="p-2.5">${o.sku} - ${o.nombre_producto}</td>
+                        <td class="p-2.5">${o.cantidad}</td>
+                        <td class="p-2.5 font-bold ${enTransito ? 'text-amber-400' : 'text-emerald-400'}">${o.estado}</td>
+                        <td class="p-2.5 text-center">
+                            ${enTransito ? 
+                                `<button onclick="recibirOrdenFisica(${o.id})" ${ES_SOLO_LECTURA ? 'disabled' : ''} class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white text-[11px] font-bold px-3 py-1 rounded">Confirmar Recepción Física</button>` : 
+                                `<span class="text-slate-500 text-[11px]">Finalizado</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function recibirOrdenFisica(id) {
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch(`/api/ordenes/recibir/${id}`, {method: 'POST'});
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) {
+                cargarOrdenesEnTransito();
+                cargarAlertasStrategy();
+            }
+        }
+
+        async function registrarMerma(e) {
+            e.preventDefault();
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch('/api/merma', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku: document.getElementById('mermaSku').value, sucursal: SUCURSAL_ACTUAL, cantidad: document.getElementById('mermaCant').value, motivo: document.getElementById('mermaMotivo').value})
+            });
+            const data = await res.json();
+            alert(data.message);
+            cargarAlertasStrategy();
+        }
+
+        async function ejecutarTraspaso(e) {
+            e.preventDefault();
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch('/api/traspaso', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku: document.getElementById('traspasoSku').value, cantidad: document.getElementById('traspasoCant').value, origen: SUCURSAL_ACTUAL, destino: document.getElementById('traspasoDestino').value})
+            });
+            const data = await res.json();
+            alert(data.message);
+            cargarAlertasStrategy();
+        }
+
+        async function crearOrdenBorrador(e) {
+            e.preventDefault();
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch('/api/ordenes', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    sucursal: SUCURSAL_ACTUAL, 
+                    proveedor: document.getElementById('ordenProv').value, 
+                    sku: document.getElementById('ordenSku').value, 
+                    nombre_producto: document.getElementById('ordenNombre').value, 
+                    cantidad: document.getElementById('ordenCant').value, 
+                    precio_unitario: document.getElementById('ordenPrecio').value
+                })
+            });
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) cargarOrdenesEnTransito();
+        }
+
+        cargarAlertasStrategy();
+        cargarOrdenesEnTransito();
+    </script>
+</body>
+</html>

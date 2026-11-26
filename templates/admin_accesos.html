@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de accesos | Librerías Gomas Gómez</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-900 font-sans text-slate-100">
+    <main class="mx-auto max-w-5xl space-y-6 px-4 py-8">
+        <header class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <a href="{{ url_for('vista_admin') }}" class="text-sm font-semibold text-blue-300 hover:underline">← Volver a Administración</a>
+                <h1 class="mt-3 text-3xl font-extrabold">Gestión de accesos</h1>
+            </div>
+            <a href="{{ url_for('vista_admin_accesos') }}" class="rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-800">Actualizar solicitudes y tickets</a>
+        </header>
+
+        {% for categoria, mensaje in get_flashed_messages(with_categories=true) %}
+        <p role="status" class="rounded-lg border p-3 text-sm {{ 'border-rose-500 bg-rose-950 text-rose-200' if categoria == 'error' else 'border-emerald-500 bg-emerald-950 text-emerald-200' }}">{{ mensaje }}</p>
+        {% endfor %}
+
+        <section class="space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-5">
+            <h2 class="text-lg font-bold">Cambios de contraseña pendientes</h2>
+            {% for solicitud in solicitudes %}
+            <article class="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-4">
+                <header>
+                    <h3 class="font-bold">Solicitud #{{ solicitud.id }} · {{ solicitud.usuario }}</h3>
+                    <p class="text-sm text-slate-300">{{ solicitud.rol }} · {{ solicitud.sucursal }} · {{ solicitud.fecha }}</p>
+                    <p class="mt-1 text-sm font-semibold text-blue-200">{{ 'En atención' if solicitud.inicio_atencion else 'Pendiente' }}</p>
+                </header>
+                {% if not solicitud.inicio_atencion %}
+                <form method="POST" action="{{ url_for('gestionar_solicitud_clave', solicitud_id=solicitud.id) }}">
+                    <input type="hidden" name="csrf" value="{{ session.csrf_accesos }}">
+                    <button name="decision" value="atender" class="rounded-lg border border-blue-500 px-3 py-2 text-sm font-bold text-blue-200 hover:bg-blue-950">Iniciar atención</button>
+                </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('gestionar_solicitud_clave', solicitud_id=solicitud.id) }}" class="space-y-3">
+                    <input type="hidden" name="csrf" value="{{ session.csrf_accesos }}">
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="identidad_verificada" value="si">
+                        Verifiqué presencialmente la identidad del solicitante.
+                    </label>
+                    <label class="block max-w-sm text-sm">
+                        Tu contraseña de administrador
+                        <input type="password" name="clave_admin" required autocomplete="current-password"
+                               class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 p-2">
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                        <button name="decision" value="resetear" class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold hover:bg-blue-500">Resetear contraseña</button>
+                        <button name="decision" value="rechazar" class="rounded-lg border border-rose-600 px-3 py-2 text-sm font-bold text-rose-200 hover:bg-rose-950">Rechazar solicitud</button>
+                    </div>
+                </form>
+            </article>
+            {% else %}
+            <p class="text-sm text-slate-300">No hay solicitudes pendientes.</p>
+            {% endfor %}
+        </section>
+
+        <section class="space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-5">
+            <h2 class="text-lg font-bold">Cuentas pendientes de activación</h2>
+            {% for activacion in activaciones %}
+            <article class="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-4">
+                <div>
+                    <h3 class="break-words font-bold">{{ activacion.usuario }}</h3>
+                    <p class="text-sm text-slate-300">{{ ('Solicitud #' ~ activacion.solicitud_id) if activacion.solicitud_id else 'Primer acceso' }} · {{ 'Código vencido' if activacion.vencido else 'Código vigente' }}</p>
+                </div>
+                <form method="POST" action="{{ url_for('reemitir_codigo_acceso', usuario_id=activacion.id) }}" class="flex flex-wrap items-end gap-3">
+                    <input type="hidden" name="csrf" value="{{ session.csrf_accesos }}">
+                    <input type="hidden" name="version" value="{{ activacion.version_clave }}">
+                    <label class="block text-sm">
+                        Tu contraseña de administrador
+                        <input type="password" name="clave_admin" required autocomplete="current-password"
+                               class="mt-1 block rounded-lg border border-slate-600 bg-slate-950 p-2">
+                    </label>
+                    <button class="rounded-lg border border-blue-500 px-3 py-2 text-sm font-bold text-blue-200 hover:bg-blue-950">Reemitir código</button>
+                </form>
+            </article>
+            {% else %}
+            <p class="text-sm text-slate-300">No hay cuentas pendientes de activación.</p>
+            {% endfor %}
+        </section>
+
+        <section class="space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-5">
+            <h2 class="text-lg font-bold">Tickets de soporte</h2>
+            {% set estados = {'ABIERTO': 'Abierto', 'EN_ATENCION': 'En atención', 'RESUELTO': 'Resuelto'} %}
+            {% for ticket in tickets %}
+            <article class="space-y-3 rounded-xl border border-slate-700 bg-slate-900/70 p-4">
+                <header class="flex flex-wrap justify-between gap-2">
+                    <div>
+                        <h3 class="break-words font-bold">Ticket #{{ ticket.id }} · {{ ticket.usuario }}</h3>
+                        <p class="text-sm text-slate-300">{{ ticket.fecha }}</p>
+                    </div>
+                    <p class="text-sm font-semibold text-blue-200">{{ estados[ticket.estado] }}</p>
+                </header>
+                <p class="whitespace-pre-wrap break-words text-sm text-slate-200">{{ ticket.motivo }}</p>
+                {% if ticket.estado != 'RESUELTO' %}
+                <form method="POST" action="{{ url_for('gestionar_ticket', ticket_id=ticket.id) }}">
+                    <input type="hidden" name="csrf" value="{{ session.csrf_accesos }}">
+                    <button name="estado" value="{{ 'EN_ATENCION' if ticket.estado == 'ABIERTO' else 'RESUELTO' }}"
+                            class="rounded-lg border border-blue-500 px-3 py-2 text-sm font-bold text-blue-200 hover:bg-blue-950">
+                        {{ 'Iniciar atención' if ticket.estado == 'ABIERTO' else 'Marcar como resuelto' }}
+                    </button>
+                </form>
+                {% endif %}
+            </article>
+            {% else %}
+            <p class="text-sm text-slate-300">No hay tickets registrados.</p>
+            {% endfor %}
+        </section>
+    </main>
+</body>
+</html>

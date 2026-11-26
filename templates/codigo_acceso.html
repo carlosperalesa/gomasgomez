@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Código de acceso | Librerías Gomas Gómez</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="grid min-h-screen place-items-center bg-slate-900 p-4 font-sans text-slate-100">
+    <main class="w-full max-w-md space-y-4 rounded-2xl border border-slate-700 bg-slate-800 p-6 shadow-xl">
+        <h1 class="text-xl font-bold">Código de acceso emitido</h1>
+        <p class="break-words text-sm">Entrégaselo presencialmente a <strong>{{ usuario }}</strong> para que elija su contraseña.</p>
+        <code id="codigoAcceso" class="block select-all break-all rounded-lg bg-slate-950 p-3 font-mono text-emerald-200">{{ codigo }}</code>
+        <p class="text-sm text-slate-300">Vence en 24 horas y se muestra una sola vez.</p>
+        <a href="{{ url_for('vista_admin_accesos') }}" class="inline-block rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold">Volver a gestión de accesos</a>
+    </main>
+    <script>
+        window.addEventListener('pagehide', () => { document.getElementById('codigoAcceso').textContent = ''; });
+    </script>
+</body>
+</html>

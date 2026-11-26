@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Librerías Gomas Gómez - Administración & Alertas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @keyframes marquee {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .animate-marquee-slow {
+            display: inline-block;
+            white-space: nowrap;
+            animation: marquee 90s linear -45s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col justify-between">
+
+    <div>
+        {% if not embed %}
+        <div class="sticky top-0 z-50 shadow-2xl">
+            <header class="bg-slate-800 border-b border-slate-700 p-4">
+                <div class="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-4">
+                    <div class="flex items-center space-x-3">
+                        <div class="bg-amber-600 p-2 rounded-lg text-white"><i class="fa-solid fa-user-tie"></i></div>
+                        <div>
+                            <h1 class="font-bold text-lg text-white">LIBRERÍAS GOMAS GÓMEZ <span class="text-xs text-amber-300 font-normal">- Sistema Distribuido v8.5</span></h1>
+                            <div class="flex flex-wrap gap-2 mt-1 text-xs">
+                                <button onclick="alternarSplitScreen('/cajero')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Catálogo & Caja 👁️ ]</button>
+                                <button onclick="alternarSplitScreen('/bodeguero')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Bodega & Traspasos 👁️ ]</button>
+                                <button onclick="alternarSplitScreen('/admin')" class="bg-blue-600 text-white px-3 py-1 rounded-md font-bold">[ Administración & Alertas ]</button>
+                                
+                                {% if rol == 'Gerente' %}
+                                <button onclick="alternarSplitScreen('/gerente')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1 rounded-md font-semibold transition">[ Gerencia & Auditoría ]</button>
+                                {% else %}
+                                <span class="bg-slate-700/40 text-slate-500 px-3 py-1 rounded-md cursor-not-allowed">[ Gerencia & Auditoría 🔒 ]</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center space-x-3">
+                        <span class="bg-amber-500/20 border border-amber-400 text-amber-200 px-3 py-1.5 rounded-lg text-xs font-bold">
+                            Sucursal Activa: Central 👤 ({{ rol }})
+                        </span>
+                        <a href="/logout" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Salir</a>
+                    </div>
+                </div>
+            </header>
+
+            <div id="contenedorObserver" onclick="alternarVistaAlertas()" title="Haz clic para ver listado estático o volver a banda dinámica"
+                 class="hidden bg-rose-600 hover:bg-rose-700 cursor-pointer text-white py-2 px-4 border-b border-rose-400 transition">
+                <div id="vistaMarquee" class="flex items-center space-x-3 overflow-hidden">
+                    <span class="bg-white text-rose-600 font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                        🚨 OBSERVER + STRATEGY (Clic para expandir)
+                    </span>
+                    <div class="overflow-hidden w-full">
+                        <p id="textoMarquee" class="text-xs font-bold animate-marquee-slow"></p>
+                    </div>
+                </div>
+                <div id="vistaEstatica" class="hidden max-w-7xl mx-auto py-2 space-y-1.5">
+                    <div class="flex justify-between items-center border-b border-rose-400/50 pb-1 mb-2">
+                        <span class="font-extrabold text-xs uppercase tracking-wider">📋 LISTADO COMPLETO DE ALERTAS CRÍTICAS</span>
+                        <span class="text-[11px] bg-rose-900 px-2 py-0.5 rounded">Volver a banda dinámica ▲</span>
+                    </div>
+                    <ul id="listaAlertasEstatica" class="text-xs space-y-1 list-disc list-inside font-semibold"></ul>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if readonly and not embed %}
+        <div class="bg-amber-600/90 text-white text-xs font-bold py-2 px-4 text-center shadow-md">
+            👁️ MODO VISUALIZADOR (SOLO LECTURA) — Estás inspeccionando Administración como {{ rol }}.
+        </div>
+        {% endif %}
+
+        <div id="wrapperPrincipal" class="w-full transition-all duration-300">
+            <div id="gridPantallas" class="grid grid-cols-1 w-full">
+                <div id="panelLocal" class="w-full">
+                    <main class="max-w-7xl mx-auto p-6 space-y-6">
+                        <h2 class="text-lg font-extrabold text-slate-100">PANEL DE GOBERNANZA Y CONTROL FINANCIERO <span class="font-normal text-slate-400">(Rol: Administrador General)</span></h2>
+
+                        {% if resumen is not none %}
+                        <section class="bg-slate-800 rounded-2xl border border-blue-500/40 p-5 shadow-xl" aria-labelledby="tituloAccesos">
+                            <h3 id="tituloAccesos" class="font-bold text-sm text-blue-300 bg-blue-950/60 px-3 py-1.5 rounded-lg mb-4">GESTIÓN DE ACCESOS Y TICKETS</h3>
+                            <div class="flex flex-wrap items-center justify-between gap-4">
+                                <dl class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                                    <div><dt class="text-slate-300">Solicitudes de contraseña por atender</dt><dd class="font-bold">{{ resumen.solicitudes }}</dd></div>
+                                    <div><dt class="text-slate-300">Tickets de soporte sin resolver</dt><dd class="font-bold">{{ resumen.tickets }}</dd></div>
+                                </dl>
+                                <a href="{{ url_for('vista_admin_accesos') }}" class="rounded-lg border border-blue-500 px-3 py-2 text-sm font-bold text-blue-200 hover:bg-blue-950">Abrir gestión de accesos</a>
+                            </div>
+                        </section>
+                        {% endif %}
+
+                        <!-- SECCIÓN DE GESTIÓN DE USUARIOS Y ROLES -->
+                        <section class="bg-slate-800 rounded-2xl border border-blue-500/40 p-5 shadow-xl">
+                            <h3 class="font-bold text-sm text-blue-300 bg-blue-950/60 px-3 py-1.5 rounded-lg mb-4">👥 GESTIÓN Y CREACIÓN DE PERFILES / ROLES CORPORATIVOS</h3>
+                            <form id="formNuevoUsuario" onsubmit="abrirModalConfirmacionAdmin(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs items-end">
+                                <div>
+                                    <label for="newUsuario" class="block text-[11px] text-slate-300 mb-1">Nuevo usuario</label>
+                                    <input id="newUsuario" type="text" maxlength="80" placeholder="Ej: cajero_nunoa" required {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 text-white">
+                                </div>
+                                <div>
+                                    <label for="newRol" class="block text-[11px] text-slate-300 mb-1">Rol corporativo</label>
+                                    <select id="newRol" {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 text-white">
+                                        <option value="Cajero">Cajero</option>
+                                        <option value="Bodega">Bodeguero</option>
+                                        <option value="Admin">Administrador General</option>
+                                        <option value="Gerente">Gerente</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="newSucursal" class="block text-[11px] text-slate-300 mb-1">Sucursal asignada</label>
+                                    <select id="newSucursal" {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 text-white">
+                                        <option value="Maipú">Maipú</option>
+                                        <option value="Puente Alto">Puente Alto</option>
+                                        <option value="La Florida">La Florida</option>
+                                        <option value="Central">Central</option>
+                                    </select>
+                                </div>
+                                <button type="submit" {% if readonly %}disabled{% endif %} class="md:col-span-3 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 text-white font-bold py-2.5 rounded-lg">Registrar nuevo perfil</button>
+                            </form>
+                        </section>
+
+                        <section class="bg-slate-800 rounded-2xl border border-amber-500/40 p-5 shadow-xl">
+                            <h3 class="font-bold text-sm text-amber-300 bg-amber-950/60 px-3 py-1.5 rounded-lg mb-2">SECUENCIA DE APROBACIÓN DE COMPRAS (RF-10 / RF-11)</h3>
+                            <div id="listaOrdenes" class="space-y-3"></div>
+                        </section>
+
+                        <section class="bg-slate-800 rounded-2xl border border-amber-500/40 p-5 shadow-xl">
+                            <h3 class="font-bold text-sm text-amber-300 bg-amber-950/60 px-3 py-1.5 rounded-lg mb-4">CONFIGURACIÓN DE UMBRALES DE STOCK (RF-14)</h3>
+                            <form onsubmit="guardarUmbral(event)" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs items-end">
+                                <input id="umbralSku" type="text" placeholder="SKU" required {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 uppercase disabled:opacity-50">
+                                <select id="umbralSucursal" {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                                    <option value="Maipú">Maipú</option>
+                                    <option value="Puente Alto">Puente Alto</option>
+                                    <option value="La Florida">La Florida</option>
+                                </select>
+                                <input id="umbralValor" type="number" min="1" value="10" required {% if readonly %}disabled{% endif %} class="w-full bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">
+                                <button type="submit" {% if readonly %}disabled{% endif %} class="bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 text-white font-bold py-2.5 rounded-lg">Guardar Umbral</button>
+                            </form>
+                        </section>
+                    </main>
+                </div>
+
+                <div id="panelSplit" class="hidden border-l-2 border-amber-500 bg-slate-950/90 relative">
+                    <div class="bg-amber-900 text-white text-xs px-4 py-2 flex justify-between items-center font-bold">
+                        <span>📌 MODO PANTALLA DIVIDIDA (VISUALIZADOR)</span>
+                        <button onclick="cerrarSplitScreen()" class="bg-rose-700 hover:bg-rose-600 px-2 py-0.5 rounded text-[10px]">Cerrar [X]</button>
+                    </div>
+                    <iframe id="iframeSplit" src="" class="w-full h-[800px] border-none"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if resumen is not none %}
+    <dialog id="modalAuthAdmin" aria-labelledby="tituloConfirmacionAdmin" class="w-11/12 max-w-md space-y-4 rounded-2xl border border-amber-500 bg-slate-800 p-6 text-slate-100 backdrop:bg-black/70">
+        <h3 id="tituloConfirmacionAdmin" class="font-bold text-amber-300">Confirmar creación de perfil</h3>
+        <form id="formConfirmacionAdmin" class="space-y-4">
+            <p class="text-sm text-slate-300">Confirma con tu propia contraseña. El usuario elegirá la suya en el primer acceso.</p>
+            <label for="authAdminPass" class="block text-sm font-semibold">Tu contraseña de administrador</label>
+            <input id="authAdminPass" type="password" autocomplete="current-password" required class="w-full rounded-lg border border-slate-600 bg-slate-900 p-2">
+            <p id="errorCreacion" role="status" class="text-sm text-rose-300"></p>
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" id="cancelarCreacion" class="rounded-lg bg-slate-700 px-3 py-2 text-sm">Cancelar</button>
+                <button type="submit" class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-bold disabled:opacity-50">Confirmar y registrar</button>
+            </div>
+        </form>
+        <div id="reciboCreacion" hidden class="space-y-3">
+            <p id="detalleCreacion" role="status" class="break-words text-sm"></p>
+            <code id="codigoNuevoUsuario" class="block select-all break-all rounded-lg bg-slate-950 p-3 font-mono text-emerald-200"></code>
+            <p class="text-sm text-slate-300">Entrégalo presencialmente. Vence en 24 horas y se muestra una sola vez.</p>
+            <button type="button" id="cerrarRecibo" class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold">Cerrar</button>
+        </div>
+    </dialog>
+    {% endif %}
+
+    <footer class="bg-slate-800 border-t border-slate-700 p-3 text-xs">
+        <div class="max-w-7xl mx-auto flex justify-between items-center text-slate-300 font-semibold">
+            <span>Estado de Red: <strong class="text-emerald-400">ONLINE (AWS Cloud)</strong></span>
+            <span>Rol: <strong>Administrador General</strong></span>
+        </div>
+    </footer>
+
+    <script>
+        const ES_SOLO_LECTURA = {{ 'true' if readonly else 'false' }};
+        const RUTA_ACTUAL = window.location.pathname;
+        let alertasExpandidas = false;
+
+        function abrirModalConfirmacionAdmin(evento) {
+            evento.preventDefault();
+            if (!ES_SOLO_LECTURA) document.getElementById('modalAuthAdmin').showModal();
+        }
+
+        {% if resumen is not none %}
+        const modalCreacion = document.getElementById('modalAuthAdmin');
+        const confirmacion = document.getElementById('formConfirmacionAdmin');
+        const cancelar = document.getElementById('cancelarCreacion');
+        const enviar = confirmacion.querySelector('button[type="submit"]');
+        const errorCreacion = document.getElementById('errorCreacion');
+        const recibo = document.getElementById('reciboCreacion');
+        const codigo = document.getElementById('codigoNuevoUsuario');
+        cancelar.addEventListener('click', () => modalCreacion.close());
+        document.getElementById('cerrarRecibo').addEventListener('click', () => modalCreacion.close());
+        window.addEventListener('pagehide', () => {
+            if (modalCreacion.open) modalCreacion.close();
+            codigo.textContent = '';
+        });
+        modalCreacion.addEventListener('cancel', evento => {
+            if (enviar.disabled) evento.preventDefault();
+        });
+        modalCreacion.addEventListener('close', () => {
+            confirmacion.reset();
+            errorCreacion.textContent = '';
+            codigo.textContent = '';
+            confirmacion.hidden = false;
+            recibo.hidden = true;
+        });
+        confirmacion.addEventListener('submit', async evento => {
+            evento.preventDefault();
+            enviar.disabled = cancelar.disabled = true;
+            errorCreacion.textContent = '';
+            try {
+                const respuesta = await fetch({{ url_for('crear_usuario') | tojson }}, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': {{ session.csrf_accesos | tojson }}},
+                    body: JSON.stringify({
+                        admin_password: document.getElementById('authAdminPass').value,
+                        nuevo_usuario: document.getElementById('newUsuario').value,
+                        nuevo_rol: document.getElementById('newRol').value,
+                        nueva_sucursal: document.getElementById('newSucursal').value
+                    })
+                });
+                const datos = await respuesta.json();
+                if (!respuesta.ok) {
+                    errorCreacion.textContent = datos.message;
+                    return;
+                }
+                document.getElementById('formNuevoUsuario').reset();
+                document.getElementById('detalleCreacion').textContent = `Perfil de ${datos.usuario} creado. Código de primer acceso:`;
+                codigo.textContent = datos.codigo;
+                confirmacion.hidden = true;
+                recibo.hidden = false;
+                document.getElementById('cerrarRecibo').focus();
+            } catch {
+                errorCreacion.textContent = 'No se pudo confirmar el registro. Si el perfil se creó, puedes reemitir su código en Gestión de accesos.';
+            } finally {
+                confirmacion.reset();
+                enviar.disabled = cancelar.disabled = false;
+            }
+        });
+        {% endif %}
+
+        function alternarSplitScreen(urlDestino) {
+            if(urlDestino === RUTA_ACTUAL) {
+                cerrarSplitScreen();
+                return;
+            }
+            const grid = document.getElementById('gridPantallas');
+            const panelSplit = document.getElementById('panelSplit');
+            const iframe = document.getElementById('iframeSplit');
+            if(!panelSplit.classList.contains('hidden') && iframe.src.includes(urlDestino)) {
+                cerrarSplitScreen();
+                return;
+            }
+            grid.className = "grid grid-cols-1 lg:grid-cols-2 w-full gap-2";
+            iframe.src = urlDestino + "?embed=true";
+            panelSplit.classList.remove('hidden');
+        }
+
+        function cerrarSplitScreen() {
+            document.getElementById('panelSplit').classList.add('hidden');
+            document.getElementById('gridPantallas').className = "grid grid-cols-1 w-full";
+            document.getElementById('iframeSplit').src = "";
+        }
+
+        function alternarVistaAlertas() {
+            alertasExpandidas = !alertasExpandidas;
+            document.getElementById('vistaMarquee').classList.toggle('hidden', alertasExpandidas);
+            document.getElementById('vistaEstatica').classList.toggle('hidden', !alertasExpandidas);
+        }
+
+        async function cargarAlertas() {
+            const res = await fetch('/api/stock-consolidado');
+            const data = await res.json();
+            const contObs = document.getElementById('contenedorObserver');
+            if(data.alerta_activa) {
+                document.getElementById('textoMarquee').innerText = data.detalles_alerta;
+                document.getElementById('listaAlertasEstatica').innerHTML = data.detalles_alerta.split(' || ').map(a => `<li>${a}</li>`).join('');
+                contObs.classList.remove('hidden');
+            } else {
+                contObs.classList.add('hidden');
+            }
+        }
+
+        async function cargarOrdenes() {
+            const res = await fetch('/api/ordenes');
+            const data = await res.json();
+            const cont = document.getElementById('listaOrdenes');
+            cont.innerHTML = '';
+            data.forEach(o => {
+                const esBorrador = o.estado === 'BORRADOR';
+                cont.innerHTML += `
+                    <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 space-y-3">
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="font-bold text-white text-sm">[${o.sucursal}] Orden #${o.id} - ${o.proveedor} (${o.sku} x${o.cantidad} u. | Costo: $${o.precio_unitario.toLocaleString()})</span>
+                            <span class="px-2.5 py-1 rounded border font-bold ${esBorrador ? 'border-amber-400 text-amber-300' : 'border-sky-400 text-sky-300'}">${o.estado}</span>
+                        </div>
+                        ${esBorrador ? `<button onclick="aprobarOrden(${o.id})" ${ES_SOLO_LECTURA ? 'disabled' : ''} class="w-full bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white font-bold py-2 rounded-lg text-xs">[ Aprobar Financieramente (Enviar a Tránsito) ]</button>` : ''}
+                    </div>
+                `;
+            });
+        }
+
+        async function aprobarOrden(id) {
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch(`/api/ordenes/aprobar/${id}`, {method: 'POST'});
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) { cargarOrdenes(); cargarAlertas(); }
+        }
+
+        async function guardarUmbral(e) {
+            e.preventDefault();
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch('/api/umbral/actualizar', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku: document.getElementById('umbralSku').value, sucursal: document.getElementById('umbralSucursal').value, umbral: document.getElementById('umbralValor').value})
+            });
+            const data = await res.json();
+            alert(data.message);
+            if(data.success) cargarAlertas();
+        }
+
+        cargarOrdenes();
+        cargarAlertas();
+    </script>
+</body>
+</html>
