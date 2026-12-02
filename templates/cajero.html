@@ -101,14 +101,15 @@
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto rounded-xl border border-slate-700">
+                        <div class="overflow-x-auto max-h-[440px] overflow-y-auto rounded-xl border border-slate-700">
                             <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-900 text-slate-200 uppercase">
+                                <thead class="bg-slate-900 text-slate-200 uppercase sticky top-0 z-10">
                                     <tr>
                                         <th class="p-3">SKU</th>
                                         <th class="p-3">PRODUCTO / TÍTULO</th>
                                         <th class="p-3">PROVEEDOR</th>
                                         <th class="p-3">PRECIO VENTA</th>
+                                        <th class="p-3">TEMPORADA ALTA (t_alt)</th>
                                         <th class="p-3 text-center bg-amber-500/20 text-amber-300">MAIPÚ</th>
                                         <th class="p-3 text-center bg-sky-500/20 text-sky-300">PTE. ALTO</th>
                                         <th class="p-3 text-center bg-sky-500/20 text-sky-300">LA FLORIDA</th>
@@ -132,14 +133,19 @@
                             </div>
 
                             <div class="bg-slate-900/80 p-3.5 rounded-xl border border-sky-500/40 space-y-2">
-                                <h4 class="font-bold text-xs text-sky-300">Generar Reserva 24h (RF-02)</h4>
-                                <div class="flex gap-2">
-                                    <input id="reservaRapidaSku" type="text" placeholder="SKU" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs uppercase w-20 disabled:opacity-50">
-                                    <input id="reservaRapidaCant" type="number" min="1" value="1" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs w-14 text-center disabled:opacity-50">
-                                    <input id="reservaRapidaCli" type="text" placeholder="Cliente" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs flex-1 disabled:opacity-50">
+                                <h4 class="font-bold text-xs text-sky-300">Generar Reserva Inter-Sucursal 24h (RF-02)</h4>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <input id="reservaRapidaSku" type="text" placeholder="SKU" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs uppercase disabled:opacity-50">
+                                    <input id="reservaRapidaCant" type="number" min="1" value="1" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-2 text-xs text-center disabled:opacity-50">
+                                    <select id="reservaRapidaSucursal" aria-label="Sucursal destino de la reserva" {% if readonly %}disabled{% endif %} class="bg-slate-800 border border-sky-500/60 rounded-lg px-2 py-2 text-xs text-sky-200 font-semibold disabled:opacity-50">
+                                        <option value="Maipú" {% if sucursal == 'Maipú' %}selected{% endif %}>Maipú</option>
+                                        <option value="Puente Alto" {% if sucursal == 'Puente Alto' %}selected{% endif %}>Puente Alto</option>
+                                        <option value="La Florida" {% if sucursal == 'La Florida' %}selected{% endif %}>La Florida</option>
+                                    </select>
                                 </div>
+                                <input id="reservaRapidaCli" type="text" placeholder="Nombre del cliente" {% if readonly %}disabled{% endif %} class="w-full bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-2 text-xs disabled:opacity-50">
                                 <button onclick="reservarRapido()" {% if readonly %}disabled{% endif %} class="w-full bg-sky-600 hover:bg-sky-500 disabled:bg-slate-700 text-white font-bold py-2 rounded-lg text-xs shadow-md">
-                                    [ Registrar Reserva ]
+                                    [ Reservar Stock 24h ]
                                 </button>
                             </div>
 
@@ -247,6 +253,13 @@
             }
         }
 
+        const MESES_TEMPORADA = [
+            [0, "0 · Estable todo el año"],
+            [1, "1 · Enero"], [2, "2 · Febrero"], [3, "3 · Marzo"], [4, "4 · Abril"],
+            [5, "5 · Mayo"], [6, "6 · Junio"], [7, "7 · Julio"], [8, "8 · Agosto"],
+            [9, "9 · Septiembre"], [10, "10 · Octubre"], [11, "11 · Noviembre"], [12, "12 · Diciembre"]
+        ];
+
         async function cargarReservas() {
             const res = await fetch('/api/reservas');
             const data = await res.json();
@@ -257,17 +270,21 @@
                 return;
             }
             data.forEach(r => {
-                const esDeMiSucursal = (r.sucursal === SUCURSAL_ACTUAL);
+                const origen = r.sucursal_origen || r.sucursal;
+                const autorizada = (r.sucursal === SUCURSAL_ACTUAL || origen === SUCURSAL_ACTUAL);
+                const detalleSucursal = origen !== r.sucursal
+                    ? `${r.sucursal} <span class="text-[10px] text-sky-300 block">(Solicitada en ${origen})</span>`
+                    : r.sucursal;
                 tbody.innerHTML += `
                     <tr class="hover:bg-slate-700/40">
                         <td class="p-2.5 font-bold text-amber-300">#${r.id}</td>
                         <td class="p-2.5 font-mono">${r.sku}</td>
-                        <td class="p-2.5">${r.sucursal}</td>
+                        <td class="p-2.5">${detalleSucursal}</td>
                         <td class="p-2.5">${r.cliente}</td>
                         <td class="p-2.5">${r.cantidad}</td>
                         <td class="p-2.5 text-slate-400">${r.fecha_expiracion}</td>
                         <td class="p-2.5 text-center">
-                            ${esDeMiSucursal ? 
+                            ${autorizada ? 
                                 `<button onclick="cancelarReserva(${r.id})" ${ES_SOLO_LECTURA ? 'disabled' : ''} class="bg-rose-600 hover:bg-rose-500 disabled:bg-slate-700 text-white text-[11px] font-bold px-2.5 py-1 rounded">Cancelar</button>` : 
                                 `<span class="bg-slate-800 text-slate-500 text-[10px] px-2 py-1 rounded border border-slate-700 cursor-not-allowed" title="Pertenece a ${r.sucursal}">🔒 Bloqueado (Ajena)</span>`
                             }
@@ -283,12 +300,23 @@
             lista.forEach(p => {
                 const prov = p.proveedores_sucursal[SUCURSAL_ACTUAL] || p.proveedor;
                 const prec = p.precios_sucursal[SUCURSAL_ACTUAL] || p.precio;
+                const tAlt = Number(p.t_alt || 0);
+                const badgeTemporada = p.en_temporada_alta
+                    ? `<span class="mt-1 inline-block rounded bg-rose-500/20 border border-rose-400/60 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">🔥 Temporada activa (umbral x1.5)</span>`
+                    : '';
+                const controlTemporada = ES_SOLO_LECTURA
+                    ? `<span class="text-slate-300 font-semibold">${tAlt} · ${p.nombre_temporada}</span>${badgeTemporada ? '<br>' + badgeTemporada : ''}`
+                    : `<select aria-label="Temporada alta de ${p.sku}" onchange="actualizarTemporadaSku('${p.sku}', this.value)"
+                               class="bg-slate-900 border ${p.en_temporada_alta ? 'border-rose-400 text-rose-200' : 'border-slate-600 text-slate-200'} rounded-lg px-2 py-1 text-[11px] font-semibold">
+                           ${MESES_TEMPORADA.map(([val, txt]) => `<option value="${val}" ${val === tAlt ? 'selected' : ''}>${txt}</option>`).join('')}
+                       </select>${badgeTemporada ? '<div>' + badgeTemporada + '</div>' : ''}`;
                 tbody.innerHTML += `
                     <tr class="hover:bg-slate-700/40">
                         <td class="p-3 font-mono font-bold text-blue-300">${p.sku}</td>
                         <td class="p-3 font-semibold">${p.nombre}</td>
                         <td class="p-3 text-slate-300">${prov}</td>
                         <td class="p-3 text-emerald-400 font-bold">$${prec.toLocaleString()}</td>
+                        <td class="p-3">${controlTemporada}</td>
                         <td class="p-3 text-center font-bold bg-amber-500/10">${p.stocks['Maipú'] || 0}</td>
                         <td class="p-3 text-center font-bold bg-sky-500/10">${p.stocks['Puente Alto'] || 0}</td>
                         <td class="p-3 text-center font-bold bg-sky-500/10">${p.stocks['La Florida'] || 0}</td>
@@ -296,6 +324,18 @@
                     </tr>
                 `;
             });
+        }
+
+        async function actualizarTemporadaSku(sku, valor) {
+            if(ES_SOLO_LECTURA) return;
+            const res = await fetch('/api/sku/temporada', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({sku, t_alt: parseInt(valor, 10)})
+            });
+            const data = await res.json();
+            if(!data.success) alert(data.message);
+            cargarStock();
         }
 
         function filtrarTabla() {
@@ -321,11 +361,12 @@
             if(ES_SOLO_LECTURA) return;
             const sku = document.getElementById('reservaRapidaSku').value.trim().toUpperCase();
             const cantidad = parseInt(document.getElementById('reservaRapidaCant').value || 1);
+            const sucursalDestino = document.getElementById('reservaRapidaSucursal').value;
             const cliente = document.getElementById('reservaRapidaCli').value.trim();
             if(!sku || !cliente) return;
             const res = await fetch('/api/reservas', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({sku, sucursal: SUCURSAL_ACTUAL, cliente, cantidad})
+                body: JSON.stringify({sku, sucursal: sucursalDestino, cliente, cantidad})
             });
             const data = await res.json();
             alert(data.message);

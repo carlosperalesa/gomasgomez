@@ -142,7 +142,7 @@
                         
                         <div id="cuerpoAlertas" class="space-y-2 mb-4 text-xs transition-all">
                             <p id="estadoSugerencias" role="status" class="text-slate-300"></p>
-                            <ul id="contenedorAlertas" class="space-y-2"></ul>
+                            <ul id="contenedorAlertas" class="max-h-60 overflow-y-auto space-y-2 pr-1"></ul>
                         </div>
                         <dialog id="dialogoSugerencias" aria-labelledby="tituloListadoSugerencias" class="w-11/12 max-w-3xl rounded-2xl border border-slate-600 bg-slate-800 p-5 text-slate-100 backdrop:bg-black/70">
                             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -155,7 +155,7 @@
                             <ul id="listaSugerenciasCompleta" class="max-h-[65vh] space-y-2 overflow-y-auto text-sm"></ul>
                         </dialog>
                         
-                        <h4 class="font-bold text-xs text-amber-300 mt-4 mb-2">Crear Orden de Compra (Borrador con autocompletado y validación ≤ 60% Venta - RF-10)</h4>
+                        <h4 class="font-bold text-xs text-amber-300 mt-4 mb-2">Crear Orden de Compra (Borrador con autocompletado de SKU - RF-10)</h4>
                         <form onsubmit="crearOrdenBorrador(event)" class="grid grid-cols-1 md:grid-cols-6 gap-2 text-xs pt-2 border-t border-slate-700">
                             <input type="text" value="{{ sucursal }}" disabled class="bg-slate-900/50 border border-slate-600 rounded-lg p-2 text-slate-400">
                             <input id="ordenProv" type="text" placeholder="Proveedor" required {% if readonly %}disabled{% endif %} class="bg-slate-900 border border-slate-600 rounded-lg p-2 disabled:opacity-50">

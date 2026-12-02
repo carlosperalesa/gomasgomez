@@ -57,18 +57,6 @@
                 </div>
             </div>
 
-            <div>
-                <label for="selectRol" class="block text-xs font-semibold text-slate-300 mb-1.5">Rol corporativo</label>
-                <select id="selectRol" name="rol" required
-                    class="w-full bg-[#12161c] border border-emerald-500/70 rounded-lg px-3 py-2.5 text-sm text-emerald-300 font-bold focus:outline-none cursor-pointer">
-                    <option value="" disabled selected>Selecciona tu rol</option>
-                    <option value="Cajero">Cajero</option>
-                    <option value="Bodega">Bodeguero</option>
-                    <option value="Admin">Administrador General</option>
-                    <option value="Gerente">Gerente</option>
-                </select>
-            </div>
-
             <button type="submit"
                 class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm tracking-wide shadow-lg shadow-blue-600/20 transition mt-2">
                 ACCEDER AL SISTEMA
@@ -86,7 +74,7 @@
             class="w-11/12 max-w-sm rounded-2xl border border-slate-700 bg-slate-800 p-6 text-slate-100 backdrop:bg-black/70">
         <form id="formRecuperacion" method="POST" action="{{ url_for('recuperar_password') }}" class="space-y-4">
             <h3 id="tituloRecuperacion" class="font-bold text-blue-300">Solicitar cambio de contraseña</h3>
-            <p class="text-sm text-slate-300">Envía la solicitud. Tras verificar tu identidad presencialmente, Administración te entregará un código para que elijas tu contraseña.</p>
+            <p class="text-sm text-slate-300">Envía la solicitud. Tras verificar tu identidad, Administración emitirá un código de un solo uso que será enviado a tu correo personal registrado en la empresa.</p>
             <label class="block text-xs font-semibold">
                 Usuario corporativo
                 <input name="usuario" type="text" autocomplete="username" required maxlength="80" autofocus
@@ -101,20 +89,6 @@
     </dialog>
 
     <script>
-        document.getElementById('inputUsuario').addEventListener('input', function() {
-            const val = this.value.trim().toLowerCase();
-            const selectRol = document.getElementById('selectRol');
-            if (val.startsWith('cajero')) {
-                selectRol.value = 'Cajero';
-            } else if (val.startsWith('bodega')) {
-                selectRol.value = 'Bodega';
-            } else if (val === 'admin') {
-                selectRol.value = 'Admin';
-            } else if (val === 'gerente') {
-                selectRol.value = 'Gerente';
-            }
-        });
-
         const recuperacion = document.getElementById('modalRecuperar');
         const formulario = document.getElementById('formRecuperacion');
         const resultado = document.getElementById('resultadoRecuperacion');

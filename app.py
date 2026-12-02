@@ -1,3 +1,4 @@
+import math
 import os
 import secrets
 import sqlite3
@@ -38,26 +39,45 @@ def registrar_auditoria(cursor, usuario_rol, accion, detalles):
     """, (usuario_rol, accion, detalles))
 
 # ==========================================
-# PATRÓN STRATEGY: CÁLCULO DE URGENCIA DE ALERTAS (RF-07)
+# PATRÓN STRATEGY: CÁLCULO DE URGENCIA Y FLEXIBILIDAD DE STOCK (RF-07)
 # ==========================================
+NOMBRES_MESES = {
+    0: "Estable todo el año",
+    1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
+    5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
+    9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre"
+}
+
 class EstrategiaLeadTimeLargo:
-    def calcular_urgencia(self, lead_time_dias, en_temporada_alta):
-        if lead_time_dias >= 14 or en_temporada_alta:
-            return "CRÍTICA (Estrategia: Lead Time Largo / Temporada Escolar)"
+    def calcular_umbral_efectivo(self, umbral_base):
+        return umbral_base
+
+    def calcular_urgencia(self, lead_time_dias, umbral_efectivo):
+        if lead_time_dias >= 14:
+            return f"CRÍTICA (Estrategia: Lead Time Largo · Umbral {umbral_efectivo} u.)"
         elif lead_time_dias >= 7:
-            return "MEDIA (Estrategia: Lead Time Moderado)"
-        return "INFORMATIVA (Estrategia: Stock Estándar)"
+            return f"MEDIA (Estrategia: Lead Time Moderado · Umbral {umbral_efectivo} u.)"
+        return f"INFORMATIVA (Estrategia: Flujo Estándar · Umbral {umbral_efectivo} u.)"
 
 class EstrategiaTemporadaAlta:
-    def calcular_urgencia(self, lead_time_dias, en_temporada_alta):
-        return "CRÍTICA (Estrategia: Prioridad Alta Temporada Escolar)"
+    def __init__(self, nombre_mes):
+        self.nombre_mes = nombre_mes
+
+    def calcular_umbral_efectivo(self, umbral_base):
+        # Menor flexibilidad ante bajo stock durante el mes de temporada alta del SKU (+50% de resguardo)
+        return max(umbral_base + 1, math.ceil(umbral_base * 1.5))
+
+    def calcular_urgencia(self, lead_time_dias, umbral_efectivo):
+        return f"CRÍTICA (Estrategia: Temporada Alta {self.nombre_mes} · Umbral estricto {umbral_efectivo} u.)"
 
 class EvaluadorUrgencia:
     def __init__(self, estrategia):
         self.estrategia = estrategia
 
-    def obtener_urgencia(self, lead_time_dias, en_temporada_alta):
-        return self.estrategia.calcular_urgencia(lead_time_dias, en_temporada_alta)
+    def evaluar(self, lead_time_dias, umbral_base):
+        umbral_efectivo = self.estrategia.calcular_umbral_efectivo(umbral_base)
+        urgencia = self.estrategia.calcular_urgencia(lead_time_dias, umbral_efectivo)
+        return umbral_efectivo, urgencia
 
 PERMISOS_VISUALIZACION = {
     "Cajero": ["Cajero", "Bodega"],
@@ -112,9 +132,13 @@ def init_db():
             sucursal TEXT,
             stock INTEGER,
             umbral INTEGER,
+            t_alt INTEGER NOT NULL DEFAULT 0 CHECK (t_alt BETWEEN 0 AND 12),
             UNIQUE(sku, sucursal)
         )
     """)
+    columnas_inv = {columna['name'] for columna in cursor.execute("PRAGMA table_info(inventario_sucursales)")}
+    if 't_alt' not in columnas_inv:
+        cursor.execute("ALTER TABLE inventario_sucursales ADD COLUMN t_alt INTEGER NOT NULL DEFAULT 0")
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS ordenes_compra (
@@ -135,12 +159,17 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             sku TEXT,
             sucursal TEXT,
+            sucursal_origen TEXT,
             cliente TEXT,
             cantidad INTEGER,
             estado TEXT,
             fecha_expiracion TEXT
         )
     """)
+    columnas_reservas = {columna['name'] for columna in cursor.execute("PRAGMA table_info(reservas)")}
+    if 'sucursal_origen' not in columnas_reservas:
+        cursor.execute("ALTER TABLE reservas ADD COLUMN sucursal_origen TEXT")
+        cursor.execute("UPDATE reservas SET sucursal_origen = sucursal WHERE sucursal_origen IS NULL")
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS bitacora_auditoria (
@@ -214,36 +243,48 @@ def init_db():
     )
 
     sucursales = ["Maipú", "Puente Alto", "La Florida"]
+    # (sku, nombre, proveedor, lead_time_dias, precio, umbral, t_alt)
+    # t_alt: 0 = flujo estable todo el año; 1..12 = mes del año en temporada alta
     catalogo_base = [
-        ("CUA-100", "Cuaderno Universitario 100h Gomas Gómez", "Torre Chile", 5, 2490.0, 10),
-        ("LIB-BEST", "Novela Bestseller Ed. 2026", "Editorial Zig-Zag", 14, 15990.0, 5),
-        ("PAC-RES", "Resma Papel Bond A4 500h", "CMPC Papeles", 5, 5490.0, 10),
-        ("FILOS-490", "Ética para Amador (Pocket)", "Editorial Planeta", 10, 9990.0, 6),
-        ("LAP-012", "Set Lápices Grafito HB x12", "Faber-Castell", 7, 3290.0, 12),
-        ("IMP-300", "Impresora Multifuncional Wi-Fi", "Epson Chile", 21, 149990.0, 4)
+        ("CUA-100", "Cuaderno Universitario 100h Gomas Gómez", "Torre Chile", 5, 2490.0, 10, 3),
+        ("LIB-BEST", "Novela Bestseller Ed. 2026", "Editorial Zig-Zag", 14, 15990.0, 5, 12),
+        ("PAC-RES", "Resma Papel Bond A4 500h", "CMPC Papeles", 5, 5490.0, 10, 0),
+        ("FILOS-490", "Ética para Amador (Pocket)", "Editorial Planeta", 10, 9990.0, 6, 3),
+        ("LAP-012", "Set Lápices Grafito HB x12", "Faber-Castell", 7, 3290.0, 12, 2),
+        ("IMP-300", "Impresora Multifuncional Wi-Fi", "Epson Chile", 21, 149990.0, 4, 0),
+        ("MOCH-ESC", "Mochila Escolar Ergonómica 28L", "Head Chile", 14, 29990.0, 6, 2),
+        ("CALC-570", "Calculadora Científica FX-570LA", "Casio Latinoamérica", 15, 24990.0, 5, 3),
+        ("AGE-2027", "Agenda Ejecutiva Diaria 2027", "Rhein Chile", 7, 11990.0, 8, 12),
+        ("DEST-PAS", "Pack Destacadores Pastel x6", "Stabilo", 6, 6490.0, 10, 0),
+        ("DIC-ING", "Diccionario Pocket Inglés-Español", "Oxford University Press", 12, 12990.0, 5, 3),
+        ("ACU-PRO", "Set Acuarelas Profesionales 24 Colores", "Arteza", 10, 18990.0, 4, 12),
+        ("CAR-ARC", "Archivador Oficio Lomo Ancho", "Torre Chile", 4, 3490.0, 15, 0),
+        ("LIT-INF", "Cuentos Ilustrados Clásicos (Tapa Dura)", "Penguin Random House", 14, 16990.0, 5, 12),
+        ("PEG-BAR", "Adhesivo en Barra No Tóxico 40g x3", "Pritt Henkel", 5, 4290.0, 12, 2),
+        ("TON-105", "Tóner Láser Negro Alto Rendimiento", "HP Inc. Chile", 18, 45990.0, 3, 0)
     ]
     
     stocks_ejemplo = {
-        "Maipú": [2, 5, 12, 8, 15, 2],
-        "Puente Alto": [15, 3, 0, 0, 10, 5],
-        "La Florida": [0, 2, 8, 8, 0, 0]
+        "Maipú":       [2, 5, 12, 8, 15, 2,  9, 6, 10, 18, 7, 5, 22, 6, 14, 4],
+        "Puente Alto": [15, 3, 0, 0, 10, 5,  4, 8, 14, 12, 2, 7, 19, 8, 16, 1],
+        "La Florida":  [0, 2, 8, 8,  0, 0, 11, 3,  6, 15, 9, 2, 16, 3,  5, 5]
     }
     
-    for idx_suc, suc in enumerate(sucursales):
+    for suc in sucursales:
         for idx_prod, prod in enumerate(catalogo_base):
             stk = stocks_ejemplo[suc][idx_prod]
             cursor.execute("""
-                INSERT INTO inventario_sucursales (sku, nombre, proveedor, lead_time_dias, precio, sucursal, stock, umbral)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (prod[0], prod[1], prod[2], prod[3], prod[4], suc, stk, prod[5]))
+                INSERT INTO inventario_sucursales (sku, nombre, proveedor, lead_time_dias, precio, sucursal, stock, umbral, t_alt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (prod[0], prod[1], prod[2], prod[3], prod[4], suc, stk, prod[5], prod[6]))
             
     fecha_pasada = (datetime.now() - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
     fecha_futura = (datetime.now() + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
     
-    cursor.execute("INSERT INTO reservas (sku, sucursal, cliente, cantidad, estado, fecha_expiracion) VALUES (?, ?, ?, ?, ?, ?)",
-                   ("CUA-100", "Puente Alto", "Juan Pérez", 5, "ACTIVA", fecha_pasada))
-    cursor.execute("INSERT INTO reservas (sku, sucursal, cliente, cantidad, estado, fecha_expiracion) VALUES (?, ?, ?, ?, ?, ?)",
-                   ("LIB-BEST", "Maipú", "María González", 1, "ACTIVA", fecha_futura))
+    cursor.execute("INSERT INTO reservas (sku, sucursal, sucursal_origen, cliente, cantidad, estado, fecha_expiracion) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   ("CUA-100", "Puente Alto", "Maipú", "Juan Pérez", 5, "ACTIVA", fecha_pasada))
+    cursor.execute("INSERT INTO reservas (sku, sucursal, sucursal_origen, cliente, cantidad, estado, fecha_expiracion) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   ("LIB-BEST", "Maipú", "La Florida", "María González", 1, "ACTIVA", fecha_futura))
 
     cursor.execute("""
         INSERT INTO ordenes_compra (sucursal, proveedor, sku, nombre_producto, cantidad, precio_unitario, estado, fecha) 
@@ -290,15 +331,14 @@ def login():
     if request.method == 'POST':
         usuario = request.form.get('usuario', '').strip().lower()
         password = request.form.get('password', '').strip()
-        rol_seleccionado = request.form.get('rol', '').strip()
 
         db = ConexionBaseDatos().conexion
         cursor = db.cursor()
         cursor.execute("""
             SELECT u.*, a.codigo_hash, a.vence FROM usuarios u
             LEFT JOIN activaciones_clave a ON a.usuario_id = u.id
-            WHERE u.usuario = ? AND u.rol = ?
-        """, (usuario, rol_seleccionado))
+            WHERE u.usuario = ?
+        """, (usuario,))
         user_row = cursor.fetchone()
 
         if user_row and user_row['codigo_hash'] is not None:
@@ -312,7 +352,7 @@ def login():
             respuesta = iniciar_sesion(cursor, user_row)
             db.commit()
             return respuesta
-        error = 'Credenciales inválidas o código de acceso vencido. Comprueba también el rol seleccionado.'
+        error = 'Credenciales inválidas o código de acceso vencido.'
 
     return render_template('login.html', error=error)
 
@@ -529,7 +569,7 @@ def gestionar_solicitud_clave(solicitud_id):
         if resetear:
             codigo = emitir_codigo_acceso(db, solicitud['usuario_id'], solicitud_id)
             registrar_auditoria(cursor, actor, 'CLAVE_RESETEADA',
-                                f'{referencia} Identidad verificada presencialmente. Activación pendiente.')
+                                f'{referencia} Identidad verificada. Código emitido para envío al correo personal registrado.')
             return mostrar_codigo_acceso(solicitud['usuario'], codigo)
         registrar_auditoria(cursor, actor, 'CAMBIO_CLAVE_RECHAZADO', referencia)
     flash('Solicitud rechazada.', 'success')
@@ -604,10 +644,10 @@ def recuperar_password():
         """, (usuario,))
         if cursor.rowcount:
             registrar_auditoria(cursor, 'Sistema (Recuperación)', 'SOLICITUD_CAMBIO_CLAVE',
-                                f"Solicitud #{cursor.lastrowid} de '{usuario}'. Pendiente de verificación presencial.")
+                                f"Solicitud #{cursor.lastrowid} de '{usuario}'. Pendiente de validación y envío a correo personal.")
     return jsonify(success=True, message=(
         'Si el usuario pertenece al directorio, la solicitud quedará pendiente. '
-        'Acércate a Administración para verificar tu identidad y recibir el código de acceso.'
+        'Tras validar tu identidad, Administración enviará el código de activación a tu correo personal registrado en la empresa.'
     )), 202
 
 @app.route('/api/soporte-tecnico', methods=['POST'])
@@ -673,14 +713,18 @@ def crear_usuario():
             return jsonify(success=False, message=f"El usuario '{usuario}' ya existe."), 409
         codigo = emitir_codigo_acceso(db, cursor.lastrowid)
         registrar_auditoria(cursor, f"Admin ({session['usuario']})", 'CREACION_USUARIO',
-                            f"Nuevo perfil '{usuario}' ({rol}, {sucursal}). Activación pendiente.")
+                            f"Nuevo perfil '{usuario}' ({rol}, {sucursal}). Código emitido para envío al correo personal registrado.")
     return sin_cache(jsonify(success=True, usuario=usuario, codigo=codigo)), 201
 
 @app.route('/api/stock-consolidado', methods=['GET'])
 def get_stock_consolidado():
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
-    cursor.execute("SELECT sku, nombre, proveedor, lead_time_dias, precio, sucursal, stock, umbral FROM inventario_sucursales ORDER BY sku, sucursal")
+    cursor.execute("""
+        SELECT sku, nombre, proveedor, lead_time_dias, precio, sucursal, stock, umbral, t_alt
+        FROM inventario_sucursales
+        ORDER BY sku, sucursal
+    """)
     filas = [dict(row) for row in cursor.fetchall()]
     
     consolidado = {}
@@ -688,10 +732,18 @@ def get_stock_consolidado():
     detalles = []
 
     mes_actual = datetime.now().month
-    es_temporada_alta = mes_actual in [2, 3, 12]
 
     for f in filas:
         sku = f['sku']
+        t_alt = int(f.get('t_alt') or 0)
+        en_temporada_alta = (t_alt != 0 and mes_actual == t_alt)
+        nombre_temporada = NOMBRES_MESES.get(t_alt, "Estable todo el año")
+
+        evaluador = EvaluadorUrgencia(
+            EstrategiaTemporadaAlta(nombre_temporada) if en_temporada_alta else EstrategiaLeadTimeLargo()
+        )
+        umbral_efectivo, urgencia = evaluador.evaluar(f['lead_time_dias'], f['umbral'])
+
         if sku not in consolidado:
             consolidado[sku] = {
                 "sku": sku,
@@ -699,28 +751,74 @@ def get_stock_consolidado():
                 "proveedor": f['proveedor'],
                 "lead_time": f['lead_time_dias'],
                 "precio": f['precio'],
+                "t_alt": t_alt,
+                "nombre_temporada": nombre_temporada,
+                "en_temporada_alta": en_temporada_alta,
                 "stocks": {},
+                "umbrales_sucursal": {},
+                "umbrales_efectivos": {},
                 "proveedores_sucursal": {},
                 "precios_sucursal": {},
                 "stock_total": 0
             }
         
         consolidado[sku]["stocks"][f['sucursal']] = f['stock']
+        consolidado[sku]["umbrales_sucursal"][f['sucursal']] = f['umbral']
+        consolidado[sku]["umbrales_efectivos"][f['sucursal']] = umbral_efectivo
         consolidado[sku]["proveedores_sucursal"][f['sucursal']] = f['proveedor']
         consolidado[sku]["precios_sucursal"][f['sucursal']] = f['precio']
         consolidado[sku]["stock_total"] += f['stock']
         
-        if f['stock'] <= f['umbral']:
+        if f['stock'] <= umbral_efectivo:
             hay_alerta = True
-            evaluador = EvaluadorUrgencia(EstrategiaTemporadaAlta() if es_temporada_alta else EstrategiaLeadTimeLargo())
-            urgencia = evaluador.obtener_urgencia(f['lead_time_dias'], es_temporada_alta)
-            detalles.append(f"SKU {sku} ({f['nombre']}) en {f['sucursal']}: {f['stock']} u. [Nivel: {urgencia}]")
+            detalles.append(
+                f"SKU {sku} ({f['nombre']}) en {f['sucursal']}: {f['stock']} u. "
+                f"[Nivel: {urgencia}]"
+            )
 
     return jsonify({
+        "mes_actual": mes_actual,
+        "nombre_mes_actual": NOMBRES_MESES.get(mes_actual, ""),
         "productos": list(consolidado.values()),
         "alerta_activa": hay_alerta,
         "alertas": detalles,
         "detalles_alerta": " || ".join(detalles) if detalles else ""
+    })
+
+@app.route('/api/sku/temporada', methods=['POST'])
+def actualizar_temporada_sku():
+    if session.get('rol') != 'Cajero':
+        return jsonify({"success": False, "message": "Modo Solo Lectura: Solo los vendedores (Cajero) pueden editar la temporada alta del SKU."}), 403
+
+    datos = datos_json()
+    sku = texto_json(datos, 'sku').upper()
+    try:
+        t_alt = int(datos.get('t_alt', -1))
+    except (TypeError, ValueError):
+        t_alt = -1
+
+    if not sku or not 0 <= t_alt <= 12:
+        return jsonify({"success": False, "message": "Indica un SKU válido y un valor de temporada entre 0 (Estable) y 12 (Diciembre)."}), 400
+
+    db = ConexionBaseDatos().conexion
+    with db:
+        cursor = db.execute("UPDATE inventario_sucursales SET t_alt = ? WHERE sku = ?", (t_alt, sku))
+        if cursor.rowcount == 0:
+            return jsonify({"success": False, "message": f"SKU {sku} no encontrado en el catálogo."}), 404
+        etiqueta = NOMBRES_MESES[t_alt]
+        sucursal_actor = session.get('sucursal', 'Sucursal')
+        registrar_auditoria(
+            cursor,
+            f"Cajero ({sucursal_actor})",
+            "ACTUALIZACION_TEMPORADA_SKU",
+            f"SKU {sku}: régimen estacional actualizado a t_alt={t_alt} ({etiqueta})."
+        )
+    return jsonify({
+        "success": True,
+        "sku": sku,
+        "t_alt": t_alt,
+        "nombre_temporada": etiqueta,
+        "message": f"Temporada de {sku} actualizada a: {t_alt} ({etiqueta})."
     })
 
 @app.route('/api/buscar-sku/<sku>', methods=['GET'])
@@ -818,7 +916,11 @@ def homologar_pos_antiguo(sku_antiguo):
         "POS-CUA-OLD": "CUA-100",
         "POS-LIB-OLD": "LIB-BEST",
         "POS-PAC-OLD": "PAC-RES",
-        "POS-FIL-OLD": "FILOS-490"
+        "POS-FIL-OLD": "FILOS-490",
+        "POS-LAP-OLD": "LAP-012",
+        "POS-IMP-OLD": "IMP-300",
+        "POS-MOCH-OLD": "MOCH-ESC",
+        "POS-CALC-OLD": "CALC-570"
     }
     sku_nuevo = tabla_homologacion.get(sku_antiguo.strip().upper())
     db = ConexionBaseDatos().conexion
@@ -877,17 +979,8 @@ def gestionar_ordenes():
         cantidad = int(data.get('cantidad', 1))
         precio_unitario = float(data.get('precio_unitario', 0))
 
-        # VALIDAR QUE EL PRECIO DE COMPRA NO SUPERE EL 60% DEL PRECIO DE VENTA DEFINIDO
-        cursor.execute("SELECT precio FROM inventario_sucursales WHERE sku = ? LIMIT 1", (sku,))
-        res_prod = cursor.fetchone()
-        if res_prod:
-            precio_venta_actual = float(res_prod['precio'])
-            limite_max_compra = precio_venta_actual * 0.60
-            if precio_unitario > limite_max_compra:
-                return jsonify({
-                    "success": False, 
-                    "message": f"Precio de compra excede el límite permitido. Máximo 60% del precio de venta (${precio_venta_actual:,.0f} -> Máx. Compra: ${limite_max_compra:,.0f})."
-                }), 400
+        if cantidad < 1 or precio_unitario <= 0:
+            return jsonify({"success": False, "message": "Ingresa una cantidad y un costo unitario mayores a cero."}), 400
 
         cursor.execute("""
             INSERT INTO ordenes_compra (sucursal, proveedor, sku, nombre_producto, cantidad, precio_unitario, estado, fecha) 
@@ -949,23 +1042,31 @@ def recibir_orden(orden_id):
     precio_costo = float(orden['precio_unitario'])
     proveedor_nuevo = orden['proveedor'].strip()
     nombre_nuevo = orden['nombre_producto'].strip() if orden['nombre_producto'] else f"Producto {sku}"
-    precio_venta = round(precio_costo * 1.30, 2)
 
-    cursor.execute("SELECT id, stock FROM inventario_sucursales WHERE sku = ? AND sucursal = ?", (sku, suc))
+    cursor.execute("SELECT id, stock, precio FROM inventario_sucursales WHERE sku = ? AND sucursal = ?", (sku, suc))
     existente = cursor.fetchone()
 
     if existente:
         nuevo_stock = existente['stock'] + cant
+        # Se conserva el precio de venta vigente del catálogo al recepcionar mercadería
         cursor.execute("""
             UPDATE inventario_sucursales 
-            SET stock = ?, precio = ?, proveedor = ?, nombre = ?
+            SET stock = ?, proveedor = ?, nombre = ?
             WHERE sku = ? AND sucursal = ?
-        """, (nuevo_stock, precio_venta, proveedor_nuevo, nombre_nuevo, sku, suc))
+        """, (nuevo_stock, proveedor_nuevo, nombre_nuevo, sku, suc))
     else:
+        referencia_sku = cursor.execute(
+            "SELECT precio, umbral, lead_time_dias, t_alt FROM inventario_sucursales WHERE sku = ? LIMIT 1",
+            (sku,)
+        ).fetchone()
+        precio_inicial = referencia_sku['precio'] if referencia_sku else precio_costo
+        umbral_inicial = referencia_sku['umbral'] if referencia_sku else 5
+        lead_inicial = referencia_sku['lead_time_dias'] if referencia_sku else 5
+        t_alt_inicial = referencia_sku['t_alt'] if referencia_sku else 0
         cursor.execute("""
-            INSERT INTO inventario_sucursales (sku, nombre, proveedor, precio, sucursal, stock, umbral)
-            VALUES (?, ?, ?, ?, ?, ?, 5)
-        """, (sku, nombre_nuevo, proveedor_nuevo, precio_venta, suc, cant))
+            INSERT INTO inventario_sucursales (sku, nombre, proveedor, lead_time_dias, precio, sucursal, stock, umbral, t_alt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (sku, nombre_nuevo, proveedor_nuevo, lead_inicial, precio_inicial, suc, cant, umbral_inicial, t_alt_inicial))
 
     cursor.execute("UPDATE ordenes_compra SET estado = 'RECIBIDA Y FINALIZADA' WHERE id = ?", (orden_id,))
     detalles_log = f"Recepción física de orden #{orden_id}. +{cant} u. de {sku} sumadas al inventario de {suc}."
@@ -999,15 +1100,18 @@ def gestionar_reservas():
     cursor = db.cursor()
     
     if request.method == 'POST':
-        data = request.json
-        sku = data['sku'].strip().upper()
-        sucursal = data['sucursal'].strip()
-        cliente = data['cliente'].strip()
+        data = datos_json()
+        sku = texto_json(data, 'sku').upper()
+        sucursal = texto_json(data, 'sucursal')
+        cliente = texto_json(data, 'cliente')
         cant = int(data.get('cantidad', 1))
         rol_usuario = session.get('rol', '')
+        sucursal_origen = session.get('sucursal', sucursal)
         
         if rol_usuario != 'Cajero':
             return jsonify({"success": False, "message": "Modo Solo Lectura: Solo el Cajero puede generar reservas (RF-02)."}), 403
+        if sucursal not in {'Maipú', 'Puente Alto', 'La Florida'} or not sku or not cliente or cant < 1:
+            return jsonify({"success": False, "message": "Completa SKU, sucursal destino válida, cliente y cantidad."}), 400
 
         cursor.execute("SELECT id FROM reservas WHERE sku = ? AND sucursal = ? AND cliente = ? AND estado = 'ACTIVA'", (sku, sucursal, cliente))
         if cursor.fetchone():
@@ -1020,11 +1124,20 @@ def gestionar_reservas():
         
         cursor.execute("UPDATE inventario_sucursales SET stock = stock - ? WHERE sku = ? AND sucursal = ?", (cant, sku, sucursal))
         fecha_exp = (datetime.now() + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("INSERT INTO reservas (sku, sucursal, cliente, cantidad, estado, fecha_expiracion) VALUES (?, ?, ?, ?, 'ACTIVA', ?)", (sku, sucursal, cliente, cant, fecha_exp))
+        cursor.execute("""
+            INSERT INTO reservas (sku, sucursal, sucursal_origen, cliente, cantidad, estado, fecha_expiracion)
+            VALUES (?, ?, ?, ?, ?, 'ACTIVA', ?)
+        """, (sku, sucursal, sucursal_origen, cliente, cant, fecha_exp))
         
-        registrar_auditoria(cursor, f"Cajero ({session.get('sucursal')})", "RESERVA_CREADA", f"Reserva 24h de {cant} u. de {sku} para {cliente} en {sucursal}.")
+        tipo_res = "inter-sucursal" if sucursal != sucursal_origen else "local"
+        registrar_auditoria(
+            cursor,
+            f"Cajero ({sucursal_origen})",
+            "RESERVA_CREADA",
+            f"Reserva {tipo_res} 24h de {cant} u. de {sku} para {cliente} en {sucursal} (origen: {sucursal_origen})."
+        )
         db.commit()
-        return jsonify({"success": True, "message": f"Reserva generada por {cant} u. de {sku} en {sucursal} (Válida 24h)."})
+        return jsonify({"success": True, "message": f"Reserva {tipo_res} generada por {cant} u. de {sku} en {sucursal} (Válida 24h)."})
 
     cursor.execute("SELECT * FROM reservas WHERE estado = 'ACTIVA' ORDER BY id ASC")
     return jsonify([dict(row) for row in cursor.fetchall()])
@@ -1036,14 +1149,15 @@ def cancelar_reserva(reserva_id):
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
 
-    cursor.execute("SELECT sku, sucursal, cantidad FROM reservas WHERE id = ? AND estado = 'ACTIVA'", (reserva_id,))
+    cursor.execute("SELECT sku, sucursal, sucursal_origen, cantidad FROM reservas WHERE id = ? AND estado = 'ACTIVA'", (reserva_id,))
     res = cursor.fetchone()
     
     if not res:
         return jsonify({"success": False, "message": "Reserva no encontrada o ya inactiva."}), 404
 
-    if rol_usuario in ['Bodega', 'Cajero'] and res['sucursal'] != sucursal_actual:
-        return jsonify({"success": False, "message": f"Acceso Denegado: Esta reserva pertenece a {res['sucursal']}. No puedes modificarla desde {sucursal_actual}."}), 403
+    sucursales_autorizadas = {res['sucursal'], res['sucursal_origen'] or res['sucursal']}
+    if rol_usuario in ['Bodega', 'Cajero'] and sucursal_actual not in sucursales_autorizadas:
+        return jsonify({"success": False, "message": f"Acceso Denegado: Esta reserva pertenece a {res['sucursal']} (origen {res['sucursal_origen'] or res['sucursal']}). No puedes modificarla desde {sucursal_actual}."}), 403
 
     cursor.execute("UPDATE reservas SET estado = 'CANCELADA' WHERE id = ?", (reserva_id,))
     cursor.execute("UPDATE inventario_sucursales SET stock = stock + ? WHERE sku = ? AND sucursal = ?", (res['cantidad'], res['sku'], res['sucursal']))
