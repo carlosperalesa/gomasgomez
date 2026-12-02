@@ -320,17 +320,19 @@
 
             ordenesSucursal.forEach(o => {
                 const enTransito = o.estado === 'APROBADA - EN TRÁNSITO';
+                const esBorrador = o.estado === 'BORRADOR';
+                const colorEstado = enTransito ? 'text-amber-400' : (esBorrador ? 'text-sky-400' : 'text-emerald-400');
                 tbody.innerHTML += `
                     <tr class="hover:bg-slate-700/40">
                         <td class="p-2.5 font-bold text-amber-300">#${o.id}</td>
                         <td class="p-2.5">${o.proveedor}</td>
                         <td class="p-2.5">${o.sku} - ${o.nombre_producto}</td>
                         <td class="p-2.5">${o.cantidad}</td>
-                        <td class="p-2.5 font-bold ${enTransito ? 'text-amber-400' : 'text-emerald-400'}">${o.estado}</td>
+                        <td class="p-2.5 font-bold ${colorEstado}">${o.estado}</td>
                         <td class="p-2.5 text-center">
                             ${enTransito ? 
                                 `<button onclick="recibirOrdenFisica(${o.id})" ${ES_SOLO_LECTURA ? 'disabled' : ''} class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 text-white text-[11px] font-bold px-3 py-1 rounded">Confirmar Recepción Física</button>` : 
-                                `<span class="text-slate-500 text-[11px]">Finalizado</span>`
+                                `<span class="text-slate-500 text-[11px]">${esBorrador ? 'Pendiente aprobación' : 'Finalizado'}</span>`
                             }
                         </td>
                     </tr>

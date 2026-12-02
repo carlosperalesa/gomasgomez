@@ -288,7 +288,7 @@ def init_db():
 
     cursor.execute("""
         INSERT INTO ordenes_compra (sucursal, proveedor, sku, nombre_producto, cantidad, precio_unitario, estado, fecha) 
-        VALUES ('Maipú', 'Editorial Zig-Zag', 'PAC-RES', 'Resma Papel Bond A4 500h', 50, 2000.0, 'APROBADA - EN TRÁNSITO', datetime('now', 'localtime'))
+        VALUES ('Maipú', 'CMPC Papeles', 'PAC-RES', 'Resma Papel Bond A4 500h', 50, 2000.0, 'APROBADA - EN TRÁNSITO', datetime('now', 'localtime'))
     """)
 
     registrar_auditoria(cursor, "Sistema", "INICIALIZACION", "Base de datos Gomas Gómez inicializada correctamente.")
@@ -718,6 +718,8 @@ def crear_usuario():
 
 @app.route('/api/stock-consolidado', methods=['GET'])
 def get_stock_consolidado():
+    if 'rol' not in session:
+        return jsonify(success=False, message='Sesión requerida.'), 401
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
     cursor.execute("""
@@ -823,6 +825,8 @@ def actualizar_temporada_sku():
 
 @app.route('/api/buscar-sku/<sku>', methods=['GET'])
 def buscar_sku(sku):
+    if 'rol' not in session:
+        return jsonify(success=False, message='Sesión requerida.'), 401
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
     cursor.execute("SELECT nombre, precio FROM inventario_sucursales WHERE sku = ? LIMIT 1", (sku.strip().upper(),))
@@ -912,6 +916,8 @@ def registrar_devolucion():
 
 @app.route('/api/pos-antiguo/homologar/<sku_antiguo>', methods=['GET'])
 def homologar_pos_antiguo(sku_antiguo):
+    if 'rol' not in session:
+        return jsonify(success=False, message='Sesión requerida.'), 401
     tabla_homologacion = {
         "POS-CUA-OLD": "CUA-100",
         "POS-LIB-OLD": "LIB-BEST",
@@ -962,6 +968,8 @@ def solicitar_traspaso():
 
 @app.route('/api/ordenes', methods=['GET', 'POST'])
 def gestionar_ordenes():
+    if 'rol' not in session:
+        return jsonify(success=False, message='Sesión requerida.'), 401
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
     
@@ -1088,14 +1096,20 @@ def actualizar_umbral():
 
     if rol_usuario != 'Admin':
         return jsonify({"success": False, "message": "Acceso Denegado: Exclusivo Administrador General (RF-14)."}), 403
+    if umbral < 0 or not sku or not sucursal:
+        return jsonify({"success": False, "message": "Ingresa un SKU, sucursal y umbral válido (0 o mayor)."}), 400
 
     cursor.execute("UPDATE inventario_sucursales SET umbral = ? WHERE sku = ? AND sucursal = ?", (umbral, sku, sucursal))
+    if cursor.rowcount == 0:
+        return jsonify({"success": False, "message": f"No se encontró el SKU {sku} en {sucursal}."}), 404
     registrar_auditoria(cursor, "Admin (Central)", "ACTUALIZACION_UMBRAL", f"Nuevo umbral Observer para {sku} en {sucursal}: {umbral} u.")
     db.commit()
     return jsonify({"success": True, "message": f"Umbral crítico de {sku} en {sucursal} actualizado a {umbral} u."})
 
 @app.route('/api/reservas', methods=['GET', 'POST'])
 def gestionar_reservas():
+    if 'rol' not in session:
+        return jsonify(success=False, message='Sesión requerida.'), 401
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
     
@@ -1146,6 +1160,10 @@ def gestionar_reservas():
 def cancelar_reserva(reserva_id):
     rol_usuario = session.get('rol', '')
     sucursal_actual = session.get('sucursal', '')
+    if not rol_usuario:
+        return jsonify({"success": False, "message": "Sesión requerida."}), 401
+    if rol_usuario not in {'Bodega', 'Cajero'}:
+        return jsonify({"success": False, "message": "Modo Solo Lectura: Solo Cajero o Bodega pueden cancelar reservas."}), 403
     db = ConexionBaseDatos().conexion
     cursor = db.cursor()
 
